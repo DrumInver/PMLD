@@ -18,7 +18,7 @@ window.HM_ITEMS = [
   { image: "Drink.png",    audio: "Drink.mp3" },
   { image: "Snack.png",     audio: "Snack.mp3" },
   { image: "Garden.png",   audio: "Garden.mp3" },
-  { image: "help.png",     audio: "help.mp3" },
+  { image: "Help.png",     audio: "Help.mp3" },
 
   { image: "Scones.png",    audio: "Scones.mp3" },
   { image: "Holiday.png",     audio: "Holiday.mp3" },
