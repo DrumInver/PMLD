@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flutter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0f1030; --ink:#f4efff; --soft:#b9b4dc; --accent:#ff9ccb; --panel:rgba(20,18,56,.72);
+  color-scheme:dark; box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:"Fraunces",Georgia,serif;overflow:hidden}
+#stage{position:relative;width:100%;height:100%;overflow:hidden;
+  background:radial-gradient(120% 90% at 50% 100%,#2a1b57 0%,#161447 45%,#0f1030 100%)}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.38;filter:saturate(.7) blur(1px)}
+canvas#fx{position:absolute;inset:0;width:100%;height:100%}
+#intro{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;
+  background:radial-gradient(70% 60% at 50% 50%,rgba(15,16,48,.55),rgba(15,16,48,.92))}
+#intro .card{max-width:30rem;text-align:center}
+h1{font-weight:400;font-size:clamp(3rem,10vw,5.5rem);line-height:1;margin:0 0 .4em;letter-spacing:-.02em;
+  background:linear-gradient(90deg,#ff9ccb,#ffd27a,#7be0d0,#a99bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+p{color:var(--soft);font-size:1.1rem;line-height:1.6;margin:0 0 1.6em}
+button{font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:999px;padding:.85em 1.8em;font-size:1.05rem;
+  background:var(--accent);color:#2a0f2a}
+button:hover{filter:brightness(1.08)}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#bar{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:none;gap:18px;align-items:center;justify-content:center;flex-wrap:wrap;
+  margin:0 auto;width:fit-content;max-width:calc(100% - 24px);padding:.6em 1.2em;border-radius:999px;background:var(--panel);backdrop-filter:blur(8px);font-size:.95rem}
+#bar label{display:flex;align-items:center;gap:.6em;color:var(--soft)}
+#bar button{padding:.4em 1em;font-size:.95rem;background:rgba(255,255,255,.14);color:var(--ink)}
+#status{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;color:var(--soft);font-size:.95rem;pointer-events:none}
+input[type=range]{accent-color:var(--accent);width:110px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" playsinline muted></video>
+  <canvas id="fx"></canvas>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div id="intro">
+    <div class="card">
+      <h1>Flutter</h1>
+      <p>Wave a hand in front of your camera and butterflies bloom wherever you move, each with a soft chime. Video stays on your device.</p>
+      <button id="start">Start camera</button>
+    </div>
+  </div>
+  <div id="bar">
+    <button id="snd" aria-pressed="true">Sound on</button>
+    <label>Sensitivity <input id="sens" type="range" min="1" max="10" value="5"></label>
+    <button id="clr">Clear</button>
+  </div>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const cam=$('cam'), cv=$('fx'), ctx=cv.getContext('2d'), status=$('status');
+  let W=0,H=0,DPR=1;
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=cv.clientWidth; H=cv.clientHeight;
+    cv.width=W*DPR; cv.height=H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  addEventListener('resize',resize); resize();
+
+  /* ---------- sound ---------- */
+  let ac=null, master=null, soundOn=true;
+  const scale=[523.25,587.33,659.25,783.99,880,1046.5,1174.66];
+  function initAudio(){
+    if(ac) return;
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    master=ac.createGain(); master.gain.value=.9;
+    const dly=ac.createDelay(1); dly.delayTime.value=.32;
+    const fb=ac.createGain(); fb.gain.value=.32;
+    const lp=ac.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=2200;
+    dly.connect(lp); lp.connect(fb); fb.connect(dly);
+    master.connect(ac.destination); master.connect(dly); lp.connect(ac.destination);
+  }
+  function chime(delay){
+    if(!ac||!soundOn) return;
+    const t=ac.currentTime+(delay||0), f=scale[Math.floor(Math.random()*scale.length)];
+    [[f,.07,'sine'],[f*2,.025,'triangle']].forEach(([fr,v,type])=>{
+      const o=ac.createOscillator(), g=ac.createGain();
+      o.type=type; o.frequency.value=fr;
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(v,t+.03);
+      g.gain.exponentialRampToValueAtTime(.0001,t+1.6);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t+1.7);
+    });
+  }
+
+  /* ---------- butterflies ---------- */
+  const hues=[330,18,45,160,190,260,285];
+  const flock=[];
+  const MAX=140;
+  function spawn(x,y){
+    const h=hues[Math.floor(Math.random()*hues.length)];
+    flock.push({x,y,size:11+Math.random()*16,h,h2:(h+40+Math.random()*60)%360,
+      ang:-Math.PI/2+(Math.random()-.5)*2,turn:0,phase:Math.random()*6.28,
+      rate:9+Math.random()*6,speed:35+Math.random()*55,age:0,life:9+Math.random()*7});
+    if(flock.length>MAX) flock.shift();
+  }
+  function draw(b){
+    const fadeIn=Math.min(b.age/.5,1), fadeOut=Math.min((b.life-b.age)/2,1);
+    const a=Math.max(0,Math.min(fadeIn,fadeOut)), s=b.size*(.4+.6*fadeIn);
+    const flap=.2+.8*Math.abs(Math.sin(b.phase));
+    ctx.save(); ctx.translate(b.x,b.y); ctx.rotate(b.ang+Math.PI/2); ctx.globalAlpha=a;
+    for(const side of [-1,1]){
+      ctx.save(); ctx.scale(side*flap,1);
+      ctx.fillStyle=`hsl(${b.h} 90% 62%)`;
+      ctx.beginPath(); ctx.moveTo(0,0);
+      ctx.bezierCurveTo(s*.4,-s*.9,s*1.4,-s*1.15,s*1.15,-s*.2);
+      ctx.bezierCurveTo(s*1,s*.2,s*.4,s*.1,0,0); ctx.fill();
+      ctx.fillStyle=`hsl(${b.h2} 90% 66%)`;
+      ctx.beginPath(); ctx.moveTo(0,s*.05);
+      ctx.bezierCurveTo(s*.9,s*.1,s*1.05,s*.95,s*.5,s*.9);
+      ctx.bezierCurveTo(s*.2,s*.85,0,s*.45,0,s*.05); ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.8)';
+      ctx.beginPath(); ctx.arc(s*.75,-s*.45,s*.1,0,6.28); ctx.fill();
+      ctx.beginPath(); ctx.arc(s*.5,s*.5,s*.07,0,6.28); ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle='#1c1238';
+    ctx.beginPath(); ctx.ellipse(0,s*.1,s*.07,s*.5,0,0,6.28); ctx.fill();
+    ctx.strokeStyle='#1c1238'; ctx.lineWidth=1; ctx.beginPath();
+    ctx.moveTo(0,-s*.35); ctx.quadraticCurveTo(-s*.2,-s*.7,-s*.3,-s*.75);
+    ctx.moveTo(0,-s*.35); ctx.quadraticCurveTo(s*.2,-s*.7,s*.3,-s*.75); ctx.stroke();
+    ctx.restore();
+  }
+  let last=performance.now();
+  function frame(now){
+    const dt=Math.min((now-last)/1000,.05); last=now;
+    ctx.clearRect(0,0,W,H);
+    for(let i=flock.length-1;i>=0;i--){
+      const b=flock[i]; b.age+=dt;
+      if(b.age>b.life){flock.splice(i,1);continue;}
+      b.phase+=b.rate*dt;
+      b.turn+=(Math.random()-.5)*6*dt; b.turn*=.96;
+      b.ang+=b.turn*dt*3;
+      const up=-Math.PI/2, d=Math.atan2(Math.sin(up-b.ang),Math.cos(up-b.ang));
+      b.ang+=d*.35*dt;
+      b.x+=Math.cos(b.ang)*b.speed*dt; b.y+=Math.sin(b.ang)*b.speed*dt+Math.sin(b.phase*.5)*.4;
+      if(b.x<-40) b.x=W+40; if(b.x>W+40) b.x=-40;
+      draw(b);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  function burst(points){
+    points.forEach((p,i)=>{ spawn(p[0],p[1]); chime(i*.09); });
+  }
+
+  /* ---------- motion detection ---------- */
+  const GW=80, GH=60, off=document.createElement('canvas'); off.width=GW; off.height=GH;
+  const octx=off.getContext('2d',{willReadFrequently:true});
+  let prev=null, running=false, lastBurst=0;
+  function detect(now){
+    if(!running) return;
+    if(cam.readyState>=2){
+      octx.drawImage(cam,0,0,GW,GH);
+      const d=octx.getImageData(0,0,GW,GH).data, g=new Uint8Array(GW*GH);
+      for(let i=0;i<g.length;i++) g[i]=(d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11)|0;
+      if(prev){
+        const thr=46-$('sens').value*3.5, hits=[];
+        for(let i=0;i<g.length;i++) if(Math.abs(g[i]-prev[i])>thr) hits.push(i);
+        if(hits.length>10 && now-lastBurst>140){
+          lastBurst=now;
+          const n=Math.min(4,1+Math.floor(hits.length/70)), pts=[];
+          for(let k=0;k<n;k++){
+            const i=hits[Math.floor(Math.random()*hits.length)];
+            pts.push([(1-((i%GW)+.5)/GW)*W,(Math.floor(i/GW)+.5)/GH*H]);
+          }
+          burst(pts);
+        }
+      }
+      prev=g;
+    }
+    requestAnimationFrame(detect);
+  }
+
+  /* ---------- controls ---------- */
+  function showBar(){ $('intro').style.display='none'; $('bar').style.display='flex'; }
+  $('start').addEventListener('click',async()=>{
+    initAudio(); if(ac.state==='suspended') ac.resume();
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'},audio:false});
+      cam.srcObject=stream; await cam.play();
+      running=true; showBar(); status.textContent='Move around. Butterflies follow your motion.';
+      requestAnimationFrame(detect);
+    }catch(e){
+      showBar();
+      status.textContent='Couldn’t reach the camera. Allow access in your browser, or move your mouse to release butterflies.';
+      let lx=0,ly=0;
+      cv.addEventListener('pointermove',ev=>{
+        if(Math.hypot(ev.clientX-lx,ev.clientY-ly)>40){ lx=ev.clientX; ly=ev.clientY; burst([[lx,ly]]); }
+      });
+    }
+    setTimeout(()=>{ if(status.textContent.startsWith('Move')) status.textContent=''; },6000);
+  });
+  $('snd').addEventListener('click',e=>{
+    soundOn=!soundOn; e.target.textContent=soundOn?'Sound on':'Sound off'; e.target.setAttribute('aria-pressed',soundOn);
+  });
+  $('clr').addEventListener('click',()=>{ flock.length=0; });
+})();
+</script>
+</body>
+</html>
