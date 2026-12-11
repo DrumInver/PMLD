@@ -15,14 +15,14 @@
 // - Every line except the LAST one needs a comma at the end.
 // - Lines starting with // are ignored.
 window.HM_ITEMS = [
-  { image: "Drink.png",    audio: "Drink.mp3" },
-  { image: "Snack.png",     audio: "Snack.mp3" },
-  { image: "Garden.png",   audio: "Garden.mp3" },
-  { image: "Help.png",     audio: "Help.mp3" },
+  { image: "CS.jpeg",    audio: "CS.mp3", audio2: "CS2.mp3", audio3: "CS3.mp3" },
+  { image: "AC.jpg",     audio: "AC4.mp3" , audio2: "AC2.mp3" , audio3: "CS3.mp3" },
+  { image: "DS.jpg",   audio: "DS4.mp3", audio2: "DS2.mp3" , audio3: "DS3.mp3" },
+  { image: "RR.jpg",     audio: "RR4.mp3" , audio2: "RR2.mp3" , audio3: "RR3.mp3" },
 
-  { image: "Scones.png",    audio: "Scones.mp3" },
-  { image: "Holiday.png",     audio: "Holiday.mp3" },
-  { image: "Story.png",    audio: "Story.mp3" },
+  { image: "GB.JPG",    audio: "GB4.mp3" , audio2: "GB2.mp3" , audio3: "GB3.mp3" },
+  { image: "RG.jpg",     audio: "RG4.mp3" , audio2: "RG2.mp3" , audio3: "RG3.mp3" },
+  { image: "SR.jpg",    audio: "SR4.mp3" , audio2: "SR5.mp3" , audio3: "SR3.mp3" },
   { image: "Me.png",      audio: "Me.mp3" },
 
   { image: "yes.png",      audio: "Yes.mp3",      label: "Yes",      emoji: "👍" },
