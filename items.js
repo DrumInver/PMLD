@@ -20,7 +20,7 @@ window.HM_ITEMS = [
   { image: "DS.jpg",   audio: "DS4.mp3", audio2: "DS2.mp3" , audio3: "DS3.mp3" },
   { image: "RR.jpg",     audio: "RR4.mp3" , audio2: "RR2.mp3" , audio3: "RR3.mp3" },
 
-  { image: "GB.jpg",    audio: "GB4.mp3" , audio2: "GB2.mp3" , audio3: "GB3.mp3" },
+  { image: "Gill.jpg",    audio: "GB4.mp3" , audio2: "GB2.mp3" , audio3: "GB3.mp3" },
   { image: "RG.jpg",     audio: "RG4.mp3" , audio2: "RG2.mp3" , audio3: "RG3.mp3" },
   { image: "SR.jpg",    audio: "SR4.mp3" , audio2: "SR5.mp3" , audio3: "SR3.mp3" },
   { image: "Me.png",      audio: "Me.mp3" },
