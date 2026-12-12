@@ -1,6 +1,6 @@
 # Farm 2
 
-A single-page video player that plays one video, `farm2.mp4`, full screen.
+A single-page video player that plays one video, `farm2.mp4`, full screen. The video loops, and it plays while the microphone hears sound and pauses when it goes quiet.
 
 ## Use
 
@@ -14,8 +14,13 @@ A single-page video player that plays one video, `farm2.mp4`, full screen.
 
    then visit http://localhost:8000.
 
-Browsers often block autoplay with sound, so if the video doesn't start on its
-own, a **Play** button appears. Tap it once.
+Tap **Start** once and allow the microphone (browsers require a tap). After that
+the video follows the sound. The microphone only works over https (GitHub Pages
+is fine) or on localhost.
+
+The gear button (top right) opens settings: a live level meter, **Sensitivity**,
+and how long the video keeps playing after sound stops. These are remembered on
+the device. No audio is recorded or sent anywhere.
 
 ## Publish on GitHub Pages
 
