@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farm 2</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { height: 100%; margin: 0; background: #000; }
+  body { display: flex; align-items: center; justify-content: center; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #start {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.55); border: 0; cursor: pointer; color: #fff;
+    font: 600 1.5rem/1.2 system-ui, sans-serif;
+  }
+  #start span {
+    padding: 1rem 2rem; border-radius: 999px; background: #fff; color: #111;
+  }
+  #start:focus-visible span { outline: 4px solid #6cf; outline-offset: 4px; }
+  #start[hidden] { display: none; }
+</style>
+</head>
+<body>
+  <!-- Put farm2.mp4 in the same folder as this file. -->
+  <video id="v" src="farm2.mp4" playsinline controls preload="auto"></video>
+  <button id="start" hidden aria-label="Play video"><span>Play</span></button>
+
+<script>
+  const v = document.getElementById('v');
+  const start = document.getElementById('start');
+
+  // Try to start straight away; browsers may block autoplay with sound.
+  v.play().catch(() => { start.hidden = false; });
+
+  start.addEventListener('click', () => {
+    v.play();
+    start.hidden = true;
+  });
+</script>
+</body>
+</html>
