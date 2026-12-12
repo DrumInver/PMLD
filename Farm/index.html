@@ -51,6 +51,10 @@
   <div id="panel" hidden>
     <div id="meter"><div id="bar"></div><div id="mark"></div></div>
     <p id="status">Listening…</p>
+    <label for="dev">Microphone</label>
+    <select id="dev" style="width:100%"></select>
+    <label for="gain">Boost: <span id="gainVal">4</span>x</label>
+    <input id="gain" type="range" min="1" max="60" value="4">
     <label for="sens">Sensitivity (higher reacts to quieter sounds)</label>
     <input id="sens" type="range" min="1" max="100" value="50">
     <label for="hold">Keep playing after sound stops: <span id="holdVal">1.5</span> s</label>
@@ -68,11 +72,17 @@
   const sens = document.getElementById('sens');
   const hold = document.getElementById('hold');
   const holdVal = document.getElementById('holdVal');
+  const dev = document.getElementById('dev');
+  const gain = document.getElementById('gain');
+  const gainVal = document.getElementById('gainVal');
+
+  let gainNode = null;
 
   // Settings are remembered on this device.
   try {
     sens.value = localStorage.getItem('farm2-sens') || sens.value;
     hold.value = localStorage.getItem('farm2-hold') || hold.value;
+    gain.value = localStorage.getItem('farm2-gain') || gain.value;
   } catch (e) {}
 
   // Slider 1..100 -> volume threshold (0..1), on a curve so low values are finer.
@@ -81,14 +91,18 @@
 
   function updateSettings() {
     holdVal.textContent = (holdMs() / 1000).toFixed(1);
+    gainVal.textContent = gain.value;
+    if (gainNode) gainNode.gain.value = Number(gain.value);
     mark.style.left = Math.min(threshold() / 0.3, 1) * 100 + '%';
     try {
       localStorage.setItem('farm2-sens', sens.value);
       localStorage.setItem('farm2-hold', hold.value);
+      localStorage.setItem('farm2-gain', gain.value);
     } catch (e) {}
   }
   sens.addEventListener('input', updateSettings);
   hold.addEventListener('input', updateSettings);
+  gain.addEventListener('input', updateSettings);
   updateSettings();
 
   gear.addEventListener('click', () => {
@@ -97,8 +111,9 @@
   });
 
   let lastLoud = 0;
-  let ctx = null;
+  let ctx = null, analyser = null, data = null, stream = null, source = null;
   let lastError = '';
+  let trackInfo = '';
 
   function startVideo() {
     if (!v.paused) return;
@@ -106,21 +121,47 @@
     if (p) p.catch(err => { lastError = err.name + ': ' + err.message; });
   }
 
+  async function connect(deviceId) {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (source) source.disconnect();
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: deviceId ? { deviceId: { exact: deviceId } } : true
+    });
+    const track = stream.getAudioTracks()[0];
+    trackInfo = track.label || 'unknown device';
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      data = new Float32Array(analyser.fftSize);
+      gainNode = ctx.createGain();
+      gainNode.connect(analyser);
+    }
+    gainNode.gain.value = Number(gain.value);
+    source = ctx.createMediaStreamSource(stream);
+    source.connect(gainNode);
+
+    // Fill the device list (labels are only available after permission).
+    const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+    dev.innerHTML = '';
+    devices.forEach((d, i) => {
+      const o = document.createElement('option');
+      o.value = d.deviceId;
+      o.textContent = d.label || ('Microphone ' + (i + 1));
+      if (track.getSettings().deviceId === d.deviceId) o.selected = true;
+      dev.appendChild(o);
+    });
+  }
+
+  dev.addEventListener('change', () => connect(dev.value).catch(e => { lastError = e.name; }));
+
   async function begin() {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 1024;
-      const src = ctx.createMediaStreamSource(stream);
-      src.connect(analyser);
-      // Keep a reference so the stream is not garbage collected.
+      await connect();
       window.__farm2Stream = stream;
-      const data = new Float32Array(analyser.fftSize);
-
       startBtn.hidden = true;
       gear.hidden = false;
-      panel.hidden = false;           // show the meter at first so it can be tuned
+      panel.hidden = false;
       gear.setAttribute('aria-expanded', 'true');
       v.currentTime = 0;
 
@@ -129,7 +170,7 @@
         analyser.getFloatTimeDomainData(data);
         let sum = 0;
         for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
-        const level = Math.sqrt(sum / data.length);
+        const level = Math.min(Math.sqrt(sum / data.length), 1);
         bar.style.width = Math.min(level / 0.3, 1) * 100 + '%';
 
         const now = performance.now();
@@ -140,10 +181,11 @@
           v.pause();
         }
 
+        const track = stream.getAudioTracks()[0];
         status.textContent =
-          'Mic: ' + ctx.state + ' | level ' + level.toFixed(3) +
-          ' | trigger ' + threshold().toFixed(3) + ' | video ' + (v.paused ? 'paused' : 'playing') +
-          (lastError ? ' | ' + lastError : '');
+          trackInfo + ' (' + (track.muted ? 'MUTED' : track.readyState) + ') | ' +
+          'level ' + level.toFixed(3) + ' | trigger ' + threshold().toFixed(3) +
+          ' | video ' + (v.paused ? 'paused' : 'playing') + (lastError ? ' | ' + lastError : '');
         requestAnimationFrame(tick);
       })();
     } catch (err) {
@@ -155,3 +197,4 @@
 </script>
 </body>
 </html>
+
