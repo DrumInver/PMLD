@@ -105,10 +105,21 @@
   gain.addEventListener('input', updateSettings);
   updateSettings();
 
-  gear.addEventListener('click', () => {
-    panel.hidden = !panel.hidden;
-    gear.setAttribute('aria-expanded', String(!panel.hidden));
-  });
+  // The panel closes itself after a few seconds of no use; the gear reopens it.
+  const PANEL_IDLE_MS = 6000;
+  let panelTimer = null;
+
+  function showPanel(open) {
+    panel.hidden = !open;
+    gear.setAttribute('aria-expanded', String(open));
+    clearTimeout(panelTimer);
+    if (open) panelTimer = setTimeout(() => showPanel(false), PANEL_IDLE_MS);
+  }
+
+  gear.addEventListener('click', () => showPanel(panel.hidden));
+  // Any use of the panel keeps it open for another few seconds.
+  ['pointerdown', 'input', 'change', 'keydown'].forEach(ev =>
+    panel.addEventListener(ev, () => showPanel(true)));
 
   let lastLoud = 0;
   let ctx = null, analyser = null, data = null, stream = null, source = null;
@@ -161,8 +172,7 @@
       window.__farm2Stream = stream;
       startBtn.hidden = true;
       gear.hidden = false;
-      panel.hidden = false;
-      gear.setAttribute('aria-expanded', 'true');
+      showPanel(true);
       v.currentTime = 0;
 
       (function tick() {
@@ -197,4 +207,3 @@
 </script>
 </body>
 </html>
-
