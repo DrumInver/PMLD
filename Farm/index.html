@@ -97,35 +97,35 @@
   });
 
   let lastLoud = 0;
-  let playing = false;
+  let ctx = null;
+  let lastError = '';
 
-  function setPlaying(on) {
-    if (on === playing) return;
-    playing = on;
-    if (on) v.play().catch(() => {}); else v.pause();
-    status.textContent = on ? 'Sound heard: playing' : 'Quiet: paused';
+  function startVideo() {
+    if (!v.paused) return;
+    const p = v.play();
+    if (p) p.catch(err => { lastError = err.name + ': ' + err.message; });
   }
 
   async function begin() {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-      });
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      await ctx.resume();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
-      ctx.createMediaStreamSource(stream).connect(analyser);
+      const src = ctx.createMediaStreamSource(stream);
+      src.connect(analyser);
+      // Keep a reference so the stream is not garbage collected.
+      window.__farm2Stream = stream;
       const data = new Float32Array(analyser.fftSize);
 
       startBtn.hidden = true;
       gear.hidden = false;
-      // Unlock video playback inside this tap, then wait quietly for sound.
-      v.play().then(() => v.pause()).catch(() => {});
+      panel.hidden = false;           // show the meter at first so it can be tuned
+      gear.setAttribute('aria-expanded', 'true');
       v.currentTime = 0;
-      status.textContent = 'Listening…';
 
       (function tick() {
+        if (ctx.state !== 'running') ctx.resume();
         analyser.getFloatTimeDomainData(data);
         let sum = 0;
         for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
@@ -133,14 +133,22 @@
         bar.style.width = Math.min(level / 0.3, 1) * 100 + '%';
 
         const now = performance.now();
-        if (level > threshold()) { lastLoud = now; setPlaying(true); }
-        else if (playing && now - lastLoud > holdMs()) setPlaying(false);
+        if (level > threshold()) {
+          lastLoud = now;
+          startVideo();
+        } else if (!v.paused && now - lastLoud > holdMs()) {
+          v.pause();
+        }
+
+        status.textContent =
+          'Mic: ' + ctx.state + ' | level ' + level.toFixed(3) +
+          ' | trigger ' + threshold().toFixed(3) + ' | video ' + (v.paused ? 'paused' : 'playing') +
+          (lastError ? ' | ' + lastError : '');
         requestAnimationFrame(tick);
       })();
     } catch (err) {
       startBtn.querySelector('small').textContent =
-        'The microphone could not be used. Allow microphone access in your browser, then tap Start again. ' +
-        '(This page must be opened over https or from localhost.)';
+        'The microphone could not be used (' + err.name + '). Allow microphone access for this site in Chrome, then tap Start again.';
     }
   }
   startBtn.addEventListener('click', begin);
