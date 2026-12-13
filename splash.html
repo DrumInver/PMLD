@@ -31,10 +31,13 @@
 <canvas id="c"></canvas>
 <div id="meter"></div>
 <div id="bar" class="hidden">
-  <label>Sensitivity <input id="sens" type="range" min="1" max="100" value="50"></label>
+  <label>Sensitivity <input id="sens" type="range" min="1" max="200" value="120"></label>
   <button id="clear">Clear</button>
 </div>
 <script>
+const MIC_GAIN = 3;        // boosts the microphone signal (try 2 to 6)
+const MIN_GAP_MS = 60;     // minimum time between splashes
+
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let W, H, dpr;
 function resize(){ dpr = Math.min(devicePixelRatio||1,2); W = innerWidth; H = innerHeight; cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); }
@@ -52,7 +55,6 @@ function splash(x, y, size, hue){
     ctx.fillStyle = `hsla(${(hue+Math.random()*30-15+360)%360},85%,${52+Math.random()*12}%,${0.55+Math.random()*0.35})`;
     ctx.beginPath(); ctx.arc(x+Math.cos(a)*d, y+Math.sin(a)*d, r, 0, 7); ctx.fill();
   }
-  // core blob and flung droplets
   ctx.fillStyle = `hsla(${hue},90%,55%,.9)`;
   ctx.beginPath(); ctx.arc(x,y,size*0.45,0,7); ctx.fill();
   for(let i=0;i<8;i++){
@@ -67,9 +69,9 @@ function loop(t){
   let sum = 0; for(let i=0;i<data.length;i++){ const v=(data[i]-128)/128; sum+=v*v; }
   const rms = Math.sqrt(sum/data.length);
   noise = noise*0.995 + Math.min(rms,noise*1.5+0.005)*0.005; // slow ambient floor
-  const threshold = noise + (0.12 - sens.value*0.0011);
-  meter.style.width = Math.min(100, rms*400)+'%';
-  if(rms > threshold && t - lastSplash > 90){
+  const threshold = noise + Math.max(0.004, 0.12 - sens.value*0.0006);
+  meter.style.width = Math.min(100, rms*200)+'%';
+  if(rms > threshold && t - lastSplash > MIN_GAP_MS){
     analyser.getByteFrequencyData(freq);
     let best=0, bi=0; for(let i=2;i<freq.length;i++){ if(freq[i]>best){best=freq[i];bi=i;} }
     const hz = bi*(analyser.context.sampleRate/analyser.fftSize);
@@ -87,8 +89,11 @@ document.getElementById('go').onclick = async () => {
     const ac = new (window.AudioContext||window.webkitAudioContext)();
     await ac.resume();
     const src = ac.createMediaStreamSource(stream);
+    const gain = ac.createGain();
+    gain.gain.value = MIC_GAIN;
     analyser = ac.createAnalyser(); analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0.3;
-    src.connect(analyser);
+    src.connect(gain);
+    gain.connect(analyser);
     data = new Uint8Array(analyser.fftSize); freq = new Uint8Array(analyser.frequencyBinCount);
     document.getElementById('start').classList.add('hidden');
     document.getElementById('bar').classList.remove('hidden');
