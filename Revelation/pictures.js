@@ -1,4 +1,4 @@
-// Reveal picture list.
+// Revelation picture list.
 // Each picture starts covered in black and is uncovered as she looks around it.
 // Put the picture files in the same folder as the page. Best size: 1920 x 1080 (16:9) JPG.
 // - File names must match the real files EXACTLY (capital letters, spaces and the ending included).

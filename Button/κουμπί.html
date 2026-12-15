@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switch video player</title>
+<meta name="description" content="A one-button video player for switch access. Press Space, Enter, click, tap or use a single switch to play and pause a video.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+  /* Layout: one large stage that is the switch target, with a quiet settings panel underneath that can be hidden. */
+  :root {
+    --bg: #EDF1F3;
+    --surface: #FFFFFF;
+    --fg: #10202A;
+    --muted: #465862;
+    --line: #C5D0D6;
+    --accent: #00695F;
+    --accent-fg: #FFFFFF;
+    --accent-soft: #DDF1EE;
+    --stage: #0A1015;
+    --stage-fg: #F2F7F8;
+    --flash: #FFD23F;
+    --font-body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0D1519; --surface: #152027; --fg: #E8F0F2; --muted: #9DB0BA; --line: #2B3B45;
+      --accent: #4FD1C0; --accent-fg: #06201C; --accent-soft: #123530; --stage: #05090C;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0D1519; --surface: #152027; --fg: #E8F0F2; --muted: #9DB0BA; --line: #2B3B45;
+    --accent: #4FD1C0; --accent-fg: #06201C; --accent-soft: #123530; --stage: #05090C;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    font-size: 17px;
+    line-height: 1.45;
+    padding-block: 20px 32px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .app { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  h1 { font-size: 1.6rem; line-height: 1.15; margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+  .sub { margin: 6px 0 0; color: var(--muted); max-width: 62ch; }
+
+  /* Stage */
+  .stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    max-height: 72vh;
+    background: var(--stage);
+    color: var(--stage-fg);
+    border-radius: 14px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-user-select: none; user-select: none;
+  }
+  .stage:focus-visible { outline: 4px solid var(--accent); outline-offset: 3px; }
+  .stage:fullscreen { max-height: none; border-radius: 0; aspect-ratio: auto; width: 100vw; height: 100vh; }
+  video { width: 100%; height: 100%; object-fit: contain; display: block; background: var(--stage); }
+  .cue {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    padding: 24px; text-align: center;
+    background: rgba(5, 9, 12, 0.62);
+    pointer-events: none;
+  }
+  .cue[hidden] { display: none; }
+  .cue-visual { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .cue-icon { width: clamp(72px, 14vw, 132px); height: clamp(72px, 14vw, 132px); border-radius: 50%; background: var(--flash); color: #1A1500; display: grid; place-items: center; }
+  .cue-icon svg { width: 52%; height: 52%; display: block; }
+  .cue-text { font-size: clamp(1.15rem, 2.8vw, 1.9rem); font-weight: 700; max-width: 24ch; text-wrap: balance; line-height: 1.2; }
+  .flash { position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 10px var(--flash); opacity: 0; pointer-events: none; }
+  .flash.on { animation: flash 0.45s ease-out; }
+  @keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+  .corner {
+    position: absolute; right: 12px; bottom: 12px; display: none;
+  }
+  body.focus .corner { display: block; }
+
+  /* Buttons and controls */
+  button, .btn {
+    font: inherit; font-weight: 700; color: var(--fg); background: var(--surface);
+    border: 2px solid var(--line); border-radius: 10px; min-height: 48px; padding: 8px 18px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .corner button { background: rgba(5,9,12,0.8); color: var(--stage-fg); border-color: rgba(255,255,255,0.35); }
+
+  .panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+  body.focus .panel { display: none; }
+  body.focus header { display: none; }
+  fieldset { min-width: 0; margin: 0; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; gap: 12px; }
+  legend { font-weight: 700; padding: 0 6px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .file-name { min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
+  .help { margin: 0; color: var(--muted); font-size: 0.92rem; }
+  .choice { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 2px solid var(--line); border-radius: 10px; cursor: pointer; }
+  .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .choice input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+  .choice b { display: block; }
+  .choice span { display: block; color: var(--muted); font-size: 0.92rem; }
+  .field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+  select { font: inherit; color: var(--fg); background: var(--surface); border: 2px solid var(--line); border-radius: 10px; min-height: 48px; padding: 6px 12px; }
+  .check { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+  .check input { width: 22px; height: 22px; accent-color: var(--accent); }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .status { min-height: 1.4em; color: var(--muted); margin: 0; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>Switch video player</h1>
+    <p class="sub">Press Space or Enter, click or tap the video, or use a switch that works like a keyboard or mouse. The video plays and pauses with each press.</p>
+  </header>
+
+  <section class="stage" id="stage" tabindex="0" role="group" aria-label="Video stage. Press Space or Enter to play or pause.">
+    <video id="vid" playsinline preload="auto"></video>
+    <div class="cue" id="cue">
+      <div class="cue-visual" aria-hidden="true">
+        <div class="cue-icon" id="cueIcon"></div>
+        <div class="cue-text" id="cueText"></div>
+      </div>
+      <button type="button" class="primary" id="emptyPick" style="pointer-events:auto">Choose a video</button>
+    </div>
+    <div class="flash" id="flash"></div>
+    <div class="corner"><button type="button" id="showSettings">Settings</button></div>
+  </section>
+
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+
+  <section class="panel" id="panel" aria-label="Settings">
+    <fieldset id="videoSection">
+      <legend>Video</legend>
+      <div class="row">
+        <button type="button" class="primary" id="pick">Choose video</button>
+        <button type="button" id="remove" disabled>Remove</button>
+      </div>
+      <input type="file" id="file" accept="video/*" class="vh" tabindex="-1" aria-label="Video file">
+      <div class="file-name" id="fileName">No video chosen</div>
+      <p class="help">The video stays on this device. It is saved in this browser so it is ready next time. You can also drop a video file onto the stage.</p>
+      <p class="help" id="saveNote"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>When the switch is pressed</legend>
+      <label class="choice"><input type="radio" name="mode" value="toggle"><div><b>Play or pause</b><span>Each press starts or stops the video.</span></div></label>
+      <label class="choice"><input type="radio" name="mode" value="restart"><div><b>Play from the start</b><span>Each press starts the video over.</span></div></label>
+      <label class="choice"><input type="radio" name="mode" value="hold"><div><b>Play while held</b><span>The video plays only while the switch is held down.</span></div></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Options</legend>
+      <div class="field">
+        <label for="gap">Ignore repeat presses for</label>
+        <select id="gap">
+          <option value="0">Off</option>
+          <option value="300">0.3 seconds</option>
+          <option value="500">0.5 seconds</option>
+          <option value="1000">1 second</option>
+          <option value="2000">2 seconds</option>
+        </select>
+      </div>
+      <label class="check"><input type="checkbox" id="sound"> Play sound</label>
+      <label class="check"><input type="checkbox" id="loop"> Repeat the video when it ends</label>
+      <div class="actions">
+        <button type="button" id="fs">Full screen</button>
+        <button type="button" id="hide">Hide settings</button>
+      </div>
+      <p class="help">Hide settings for a clean screen. Press Escape to bring them back.</p>
+    </fieldset>
+  </section>
+</main>
+
+<script>
+(function () {
+  /* ---- YOUR VIDEO ----
+     To always play one video from your site, put its file name here between the quotes,
+     for example: var VIDEO_URL = 'my-video.mp4';
+     The video file goes in the same folder as this page. Leave it empty to let
+     visitors choose a video file themselves. */
+  var VIDEO_URL = 'κουμπί.mp4';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var vid = $('vid'), stage = $('stage'), cue = $('cue'), cueIcon = $('cueIcon'), cueText = $('cueText');
+  var emptyPick = $('emptyPick'), flashEl = $('flash'), statusEl = $('status'), fileInput = $('file');
+  var fileName = $('fileName'), removeBtn = $('remove'), saveNote = $('saveNote');
+
+  var ICONS = {
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>',
+    replay: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 5V2L7 6.5 12 11V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z"/></svg>',
+    film: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v2h2V6zm0 4v2h2v-2zm0 4v2h2v-2zm12-8v2h2V6zm0 4v2h2v-2zm0 4v2h2v-2zM9 6v12h6V6z"/></svg>'
+  };
+
+  /* ---------- settings ---------- */
+  var defaults = { mode: 'toggle', gap: 300, sound: true, loop: false };
+  var settings = Object.assign({}, defaults);
+  try {
+    var saved = JSON.parse(localStorage.getItem('switch-player-settings') || 'null');
+    if (saved) settings = Object.assign({}, defaults, saved);
+  } catch (e) {}
+  function saveSettings() {
+    try { localStorage.setItem('switch-player-settings', JSON.stringify(settings)); } catch (e) {}
+  }
+  function applySettings() {
+    vid.muted = !settings.sound;
+    vid.loop = !!settings.loop;
+  }
+  document.querySelectorAll('input[name="mode"]').forEach(function (r) {
+    r.checked = r.value === settings.mode;
+    r.addEventListener('change', function () { settings.mode = r.value; saveSettings(); updateCue(); stage.focus({ preventScroll: true }); });
+  });
+  $('gap').value = String(settings.gap);
+  $('gap').addEventListener('change', function (e) { settings.gap = Number(e.target.value); saveSettings(); stage.focus({ preventScroll: true }); });
+  $('sound').checked = settings.sound;
+  $('sound').addEventListener('change', function (e) { settings.sound = e.target.checked; applySettings(); saveSettings(); stage.focus({ preventScroll: true }); });
+  $('loop').checked = settings.loop;
+  $('loop').addEventListener('change', function (e) { settings.loop = e.target.checked; applySettings(); saveSettings(); stage.focus({ preventScroll: true }); });
+  applySettings();
+
+  /* ---------- state ---------- */
+  var hasVideo = false, holding = false, lastAccepted = -1e9, objectUrl = null;
+
+  function setStatus(msg) { statusEl.textContent = msg; }
+
+  function updateCue() {
+    var hold = settings.mode === 'hold';
+    var icon = 'play', text = '', show = true;
+    if (!hasVideo) { icon = 'film'; text = VIDEO_URL ? 'Loading the video.' : 'No video yet. Choose one to get started.'; }
+    else if (!vid.paused && !vid.ended) { show = false; }
+    else if (vid.ended) { icon = 'replay'; text = hold ? 'The end. Hold the switch to watch again.' : 'The end. Press the switch to watch again.'; }
+    else if (vid.currentTime > 0.05) { icon = 'pause'; text = hold ? 'Stopped. Hold the switch to keep playing.' : 'Paused. Press the switch to keep playing.'; }
+    else { icon = 'play'; text = hold ? 'Ready. Hold the switch to play.' : 'Ready. Press the switch to play.'; }
+    cue.hidden = !show;
+    cueIcon.innerHTML = ICONS[icon];
+    cueText.textContent = text;
+    emptyPick.hidden = hasVideo || !!VIDEO_URL;
+  }
+
+  function flash() {
+    flashEl.classList.remove('on');
+    void flashEl.offsetWidth;
+    flashEl.classList.add('on');
+  }
+
+  function startPlay() {
+    if (vid.ended) vid.currentTime = 0;
+    var p = vid.play();
+    if (p && p.catch) p.catch(function () { setStatus('The video could not start. Press the switch again.'); });
+  }
+
+  /* ---------- the switch ---------- */
+  function press() {
+    if (!hasVideo) { setStatus('Choose a video first.'); return; }
+    var now = performance.now();
+    if (now - lastAccepted < settings.gap) return;
+    lastAccepted = now;
+    flash();
+    if (settings.mode === 'toggle') {
+      if (vid.paused || vid.ended) startPlay(); else vid.pause();
+    } else if (settings.mode === 'restart') {
+      vid.currentTime = 0; startPlay();
+    } else {
+      holding = true; startPlay();
+    }
+  }
+  function release() {
+    if (settings.mode === 'hold' && holding) { holding = false; vid.pause(); }
+  }
+
+  function isSwitchKey(e) { return e.code === 'Space' || e.key === ' ' || e.key === 'Enter' || e.code === 'NumpadEnter'; }
+  function inControl(e) {
+    var t = e.target;
+    return !!(t && t.closest && t.closest('input,select,textarea,button,a,summary,[contenteditable]'));
+  }
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.body.classList.contains('focus')) { setFocusMode(false); return; }
+    if (!isSwitchKey(e) || inControl(e)) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    press();
+  });
+  window.addEventListener('keyup', function (e) {
+    if (!isSwitchKey(e) || inControl(e)) return;
+    e.preventDefault();
+    release();
+  });
+  window.addEventListener('blur', release);
+
+  stage.addEventListener('pointerdown', function (e) {
+    if (e.button !== undefined && e.button > 0) return;
+    if (e.target.closest('button')) return;
+    stage.focus({ preventScroll: true });
+    press();
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) {
+    stage.addEventListener(n, release);
+  });
+
+  vid.addEventListener('play', updateCue);
+  vid.addEventListener('pause', updateCue);
+  vid.addEventListener('ended', updateCue);
+  vid.addEventListener('loadeddata', function () {
+    hasVideo = true; updateCue();
+    setStatus('Video ready. Press the switch to play.');
+  });
+  vid.addEventListener('error', function () {
+    if (!vid.getAttribute('src')) return;
+    hasVideo = false; updateCue();
+    setStatus(VIDEO_URL ? 'The video could not be found. Check the file name near the top of the script.' : 'This video could not be opened. Try an MP4 or WebM file.');
+  });
+
+  /* ---------- choosing and keeping the video ---------- */
+  function idb() {
+    return new Promise(function (res, rej) {
+      var r = indexedDB.open('switch-player', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('kv'); };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+  }
+  function kv(mode, fn) {
+    return idb().then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction('kv', mode);
+        var req = fn(tx.objectStore('kv'));
+        tx.oncomplete = function () { res(req && req.result); };
+        tx.onerror = function () { rej(tx.error); };
+        tx.onabort = function () { rej(tx.error); };
+      });
+    });
+  }
+
+  function loadFile(file, persist) {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = URL.createObjectURL(file);
+    hasVideo = false;
+    vid.src = objectUrl;
+    vid.load();
+    fileName.textContent = file.name;
+    removeBtn.disabled = false;
+    saveNote.textContent = '';
+    updateCue();
+    if (persist) {
+      try {
+        kv('readwrite', function (s) { return s.put(file, 'video'); }).then(function () {
+          saveNote.textContent = 'Saved in this browser.';
+        }).catch(function () {
+          saveNote.textContent = 'This video could not be saved in this browser, so you will need to choose it again next time.';
+        });
+      } catch (e) {
+        saveNote.textContent = 'This video could not be saved in this browser, so you will need to choose it again next time.';
+      }
+    }
+  }
+
+  function openPicker() { fileInput.click(); }
+  $('pick').addEventListener('click', openPicker);
+  emptyPick.addEventListener('click', openPicker);
+  fileInput.addEventListener('change', function () {
+    var f = fileInput.files && fileInput.files[0];
+    if (f) loadFile(f, true);
+    fileInput.value = '';
+    stage.focus({ preventScroll: true });
+  });
+
+  removeBtn.addEventListener('click', function () {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = null; hasVideo = false;
+    vid.removeAttribute('src'); vid.load();
+    fileName.textContent = 'No video chosen';
+    removeBtn.disabled = true; saveNote.textContent = '';
+    try { kv('readwrite', function (s) { return s.delete('video'); }).catch(function () {}); } catch (e) {}
+    updateCue(); setStatus('Video removed.');
+    stage.focus({ preventScroll: true });
+  });
+
+  stage.addEventListener('dragover', function (e) { e.preventDefault(); });
+  stage.addEventListener('drop', function (e) {
+    e.preventDefault();
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f && (f.type.indexOf('video/') === 0 || /\.(mp4|webm|mov|m4v|ogv)$/i.test(f.name))) loadFile(f, true);
+    else setStatus('That file is not a video.');
+  });
+
+  /* ---------- full screen and hiding settings ---------- */
+  var fsBtn = $('fs');
+  fsBtn.addEventListener('click', function () {
+    var p;
+    try {
+      p = document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen();
+    } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).catch(function () { setStatus('Full screen is not available here.'); });
+    stage.focus({ preventScroll: true });
+  });
+  document.addEventListener('fullscreenchange', function () {
+    fsBtn.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+  });
+
+  function setFocusMode(on) {
+    document.body.classList.toggle('focus', on);
+    stage.focus({ preventScroll: true });
+  }
+  $('hide').addEventListener('click', function () { setFocusMode(true); });
+  $('showSettings').addEventListener('click', function () { setFocusMode(false); });
+
+  /* ---------- start up ---------- */
+  if (VIDEO_URL) {
+    $('videoSection').hidden = true;
+    vid.src = VIDEO_URL;
+    vid.load();
+  }
+  updateCue();
+  stage.focus({ preventScroll: true });
+  try {
+    kv('readonly', function (s) { return s.get('video'); }).then(function (f) {
+      if (f && !hasVideo && !VIDEO_URL) { loadFile(f, false); saveNote.textContent = 'Loaded from this browser.'; }
+    }).catch(function () {});
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
