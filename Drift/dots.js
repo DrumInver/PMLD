@@ -5,23 +5,27 @@
 window.CHATTER_DOTS=[
   { // Dot 1 (green)
     sounds:[
-      // "sounds/dot1-a.mp3",
-      // "sounds/dot1-b.mp3",
-      // "sounds/dot1-c.mp3",
+      // "Drift1.mp3",
+      // "Drift2.mp3",
+      // "Drift3.mp3",
     ],
     video:"",
     image:""
   },
   { // Dot 2 (deep blue)
     sounds:[
-      // "sounds/dot2-a.mp3",
+      // "Drift4.mp3",
+      // "Drift5.mp3",
+      // "Drift6.mp3",
     ],
     video:"",
     image:""
   },
   { // Dot 3 (blue-green)
     sounds:[
-      // "sounds/dot3-a.mp3",
+      // "Drift7.mp3",
+      // "Drift8.mp3",
+      // "Drift9.mp3",
     ],
     video:"",
     image:""
