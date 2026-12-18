@@ -18,7 +18,7 @@ window.CHATTER_DOTS=[
       "Drift5.mp3",
       "Drift6.mp3"
     ],
-    video:"",
+    video:"button1.mp4",
     image:""
   },
   { // Dot 3 (blue-green)
