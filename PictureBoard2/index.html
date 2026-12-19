@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PictureBoard - Mouse / Touch</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  :root { --bg:#1b1b1f; --tile:#2a2a30; --hi:#ffd23f; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); overflow:hidden;
+    user-select:none; -webkit-user-select:none; touch-action:manipulation;
+    font-family: system-ui, sans-serif; }
+  #board { display:grid; width:100vw; height:100vh; gap:10px; padding:10px;
+    grid-template-columns:repeat(5,1fr); grid-template-rows:repeat(3,1fr); }
+  @media (orientation:portrait) {
+    #board { grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(5,1fr); }
+  }
+  .tile { position:relative; min-width:0; min-height:0; border-radius:14px; overflow:hidden;
+    background:var(--tile); border:6px solid transparent; cursor:pointer;
+    display:flex; flex-direction:column; transition:transform .08s; }
+  .tile img { flex:1; min-height:0; width:100%; object-fit:cover; display:block; pointer-events:none; }
+  .tile .cap { background:rgba(0,0,0,.65); color:#fff; text-align:center; padding:4px;
+    font-size:clamp(14px,2.4vmin,28px); }
+  .tile .num { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    color:#777; font-size:6vmin; pointer-events:none; }
+  .tile.noimg img { display:none; }
+  .tile.noimg .num { display:flex; }
+  .tile:active { transform:scale(.97); }
+  .tile.playing { border-color:var(--hi); box-shadow:0 0 0 4px rgba(255,210,63,.35); }
+</style>
+</head>
+<body>
+<div id="board"></div>
+<script src="items.js"></script>
+<script>
+(function () {
+  var board = document.getElementById('board');
+  var current = null, currentTile = null;
+
+  function stopCurrent() {
+    if (current) { current.pause(); current.currentTime = 0; }
+    if (currentTile) currentTile.classList.remove('playing');
+    current = null; currentTile = null;
+  }
+
+  function play(tile, audio) {
+    stopCurrent();
+    if (!audio) return;
+    current = audio; currentTile = tile;
+    tile.classList.add('playing');
+    var p = audio.play();
+    if (p && p.catch) p.catch(function () { tile.classList.remove('playing'); });
+  }
+
+  ITEMS.forEach(function (item, i) {
+    var tile = document.createElement('div');
+    tile.className = 'tile';
+
+    var img = document.createElement('img');
+    img.alt = item.label || ('Picture ' + (i + 1));
+    img.draggable = false;
+    img.onerror = function () { tile.classList.add('noimg'); };
+    img.src = item.image;
+    tile.appendChild(img);
+
+    var num = document.createElement('div');
+    num.className = 'num'; num.textContent = i + 1;
+    tile.appendChild(num);
+
+    if (typeof SHOW_LABELS !== 'undefined' && SHOW_LABELS && item.label) {
+      var cap = document.createElement('div');
+      cap.className = 'cap'; cap.textContent = item.label;
+      tile.appendChild(cap);
+    }
+
+    var audio = null;
+    if (item.sound) {
+      audio = new Audio(item.sound);
+      audio.preload = 'auto';
+      audio.addEventListener('ended', function () {
+        tile.classList.remove('playing');
+        if (current === audio) { current = null; currentTile = null; }
+      });
+    }
+
+    // pointerdown = instant response for mouse, touch and pen
+    tile.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      play(tile, audio);
+    });
+    tile.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    board.appendChild(tile);
+  });
+})();
+</script>
+</body>
+</html>
