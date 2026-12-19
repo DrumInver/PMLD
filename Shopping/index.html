@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PictureBoard - Shopping List</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  :root { --bg:#1b1b1f; --tile:#2a2a30; --hi:#ffd23f; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); overflow:hidden;
+    user-select:none; -webkit-user-select:none; touch-action:manipulation;
+    font-family: system-ui, sans-serif; }
+  #app { display:flex; flex-direction:column; width:100vw; height:100vh; }
+  #board { flex:1; min-height:0; display:grid; gap:10px; padding:10px 10px 0;
+    grid-template-columns:repeat(5,1fr); grid-template-rows:repeat(3,1fr); }
+  @media (orientation:portrait) {
+    #board { grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(5,1fr); }
+  }
+  .tile { position:relative; min-width:0; min-height:0; border-radius:14px; overflow:hidden;
+    background:var(--tile); border:6px solid transparent; cursor:pointer;
+    display:flex; flex-direction:column; transition:transform .08s; }
+  .tile img { flex:1; min-height:0; width:100%; object-fit:cover; display:block; pointer-events:none; }
+  .tile .cap { background:rgba(0,0,0,.65); color:#fff; text-align:center; padding:4px;
+    font-size:clamp(14px,2.4vmin,28px); }
+  .tile .num { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    color:#777; font-size:6vmin; pointer-events:none; }
+  .tile.noimg img { display:none; }
+  .tile.noimg .num { display:flex; }
+  .tile:active { transform:scale(.97); }
+  .tile.playing { border-color:var(--hi); box-shadow:0 0 0 4px rgba(255,210,63,.35); }
+
+  /* shopping list box */
+  #list { flex:0 0 auto; height:18vh; min-height:80px; margin:10px; background:#fff;
+    border-radius:14px; display:flex; align-items:stretch; overflow:hidden; }
+  .slot { flex:1; min-width:0; display:flex; align-items:center; justify-content:center;
+    text-align:center; padding:0 12px; color:#111; font-weight:600;
+    font-size:clamp(20px,6vmin,64px); border-right:2px solid #e3e3e3; }
+  .slot:last-child { border-right:none; }
+  .slot.empty { color:#d0d0d0; font-weight:400; }
+  .slot.new { animation:pop .25s ease-out; }
+  @keyframes pop { from { transform:scale(.7); opacity:.2; } to { transform:scale(1); opacity:1; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="board"></div>
+  <div id="list"></div>
+</div>
+<script src="items.js"></script>
+<script>
+(function () {
+  var board = document.getElementById('board');
+  var listEl = document.getElementById('list');
+  var SIZE = (typeof LIST_SIZE !== 'undefined') ? LIST_SIZE : 3;
+  var current = null, currentTile = null;
+  var shopping = [];            // item indexes, oldest first
+
+  function nameOf(i) { return ITEMS[i].label || ('Item ' + (i + 1)); }
+
+  function renderList(newIndex) {
+    listEl.innerHTML = '';
+    for (var s = 0; s < SIZE; s++) {
+      var slot = document.createElement('div');
+      var idx = shopping[s];
+      if (idx === undefined) {
+        slot.className = 'slot empty';
+        slot.textContent = (s + 1) + '.';
+      } else {
+        slot.className = 'slot' + (idx === newIndex ? ' new' : '');
+        slot.textContent = nameOf(idx);
+      }
+      listEl.appendChild(slot);
+    }
+  }
+
+  function addToList(i) {
+    var pos = shopping.indexOf(i);
+    if (pos !== -1) shopping.splice(pos, 1);   // already there: move to newest spot
+    shopping.push(i);
+    while (shopping.length > SIZE) shopping.shift();   // oldest drops off
+    renderList(i);
+  }
+
+  function stopCurrent() {
+    if (current) { current.pause(); current.currentTime = 0; }
+    if (currentTile) currentTile.classList.remove('playing');
+    current = null; currentTile = null;
+  }
+
+  function play(tile, audio) {
+    stopCurrent();
+    if (!audio) return;
+    current = audio; currentTile = tile;
+    tile.classList.add('playing');
+    var p = audio.play();
+    if (p && p.catch) p.catch(function () { tile.classList.remove('playing'); });
+  }
+
+  ITEMS.forEach(function (item, i) {
+    var tile = document.createElement('div');
+    tile.className = 'tile';
+
+    var img = document.createElement('img');
+    img.alt = nameOf(i);
+    img.draggable = false;
+    img.onerror = function () { tile.classList.add('noimg'); };
+    img.src = item.image;
+    tile.appendChild(img);
+
+    var num = document.createElement('div');
+    num.className = 'num'; num.textContent = i + 1;
+    tile.appendChild(num);
+
+    if (typeof SHOW_LABELS !== 'undefined' && SHOW_LABELS) {
+      var cap = document.createElement('div');
+      cap.className = 'cap'; cap.textContent = nameOf(i);
+      tile.appendChild(cap);
+    }
+
+    var audio = null;
+    if (item.sound) {
+      audio = new Audio(item.sound);
+      audio.preload = 'auto';
+      audio.addEventListener('ended', function () {
+        tile.classList.remove('playing');
+        if (current === audio) { current = null; currentTile = null; }
+      });
+    }
+
+    tile.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      play(tile, audio);
+      addToList(i);
+    });
+    tile.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    board.appendChild(tile);
+  });
+
+  renderList();
+})();
+</script>
+</body>
+</html>
