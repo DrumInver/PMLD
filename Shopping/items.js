@@ -19,7 +19,7 @@ const ITEMS = [
   { label: "Kit-Kat", image: "images/kit.jpg", sound: "sounds/kit.mp3" },
   { label: "Mini Rolls", image: "images/mini.jpg", sound: "sounds/mini.mp3" },
   { label: "Peperami", image: "images/peper.jpg", sound: "sounds/peper.mp3" },
-  { label: "water", image: "images/water.jpg", sound: "sounds/water.mp3" },
+  { label: "apple", image: "images/apple.jpg", sound: "sounds/apple.mp3" },
   { label: "Oreo", image: "images/oreo.jpg", sound: "sounds/oreo.mp3" },
   { label: "sorry", image: "images/no.jpg", sound: "sounds/no.mp3" }
 ];
