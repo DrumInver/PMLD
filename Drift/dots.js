@@ -27,7 +27,7 @@ window.CHATTER_DOTS=[
       "Drift8.mp3",
       "Drift9.mp3"
     ],
-    video:"",
+    video:"button3.mp4",
     image:""
   }
 ]; // 
