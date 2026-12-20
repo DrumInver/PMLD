@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dinosaurs</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html,body{margin:0;height:100%;background:#111;color:#eee;font-family:system-ui,Arial,sans-serif;overflow:hidden}
+  #stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  #wrap{position:relative;max-width:100vw;max-height:100vh;aspect-ratio:1536/1024;width:min(100vw,calc(100vh*1536/1024))}
+  #pic{position:absolute;inset:0;width:100%;height:100%;display:block}
+  svg{position:absolute;inset:0;width:100%;height:100%}
+  #banner{position:absolute;left:50%;bottom:3%;transform:translateX(-50%) scale(.9);background:rgba(255,255,255,.95);color:#222;
+    font-size:min(7vw,9vh);font-weight:800;padding:.1em .6em;border-radius:.5em;box-shadow:0 6px 24px rgba(0,0,0,.5);
+    opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;white-space:nowrap}
+  #banner.on{opacity:1;transform:translateX(-50%) scale(1)}
+  #gear{position:fixed;top:8px;right:8px;z-index:20;width:38px;height:38px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:20px;cursor:pointer;opacity:.35}
+  #gear:hover{opacity:1}
+  #panel{position:fixed;top:54px;right:8px;z-index:20;width:290px;max-height:calc(100vh - 70px);overflow:auto;background:rgba(20,20,25,.94);
+    border-radius:12px;padding:12px 14px;font-size:14px;display:none}
+  #panel.open{display:block}
+  #panel h3{margin:0 0 8px;font-size:15px}
+  #panel label{display:block;margin:9px 0 2px}
+  #panel input[type=range]{width:100%}
+  #panel button{margin:4px 4px 0 0;padding:7px 11px;border-radius:8px;border:0;background:#3b82f6;color:#fff;font-size:14px;cursor:pointer}
+  #panel button.grey{background:#555}
+  #panel .row{display:flex;align-items:center;gap:6px;margin-top:8px}
+  #status{margin-top:8px;font-size:12px;color:#9ca3af;min-height:2.4em}
+  video#cam{position:fixed;left:8px;bottom:8px;width:150px;border-radius:8px;transform:scaleX(-1);opacity:.85;z-index:15;display:none}
+  #start{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+  #start button{font-size:26px;padding:16px 34px;border-radius:14px;border:0;background:#22c55e;color:#fff;cursor:pointer}
+  #start button.alt{background:#3b82f6;font-size:18px;padding:10px 22px}
+  .paused #cursor{opacity:.25}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="wrap">
+    <img id="pic" alt="Dinosaurs">
+    <svg id="svg" viewBox="0 0 1536 1024" preserveAspectRatio="none"></svg>
+    <div id="banner"></div>
+  </div>
+</div>
+
+<video id="cam" playsinline muted></video>
+<button id="gear" title="Staff controls">&#9881;</button>
+
+<div id="panel">
+  <h3>Staff controls</h3>
+  <div>
+    <button id="btnCam">Start camera</button>
+    <button id="btnCal" class="grey">Recalibrate</button>
+    <button id="btnPause" class="grey">Pause</button>
+    <button id="btnFull" class="grey">Full screen</button>
+  </div>
+  <label>Sensitivity: <span id="vSens"></span><input id="sens" type="range" min="0.5" max="6" step="0.1" value="2.5"></label>
+  <label>Smoothing: <span id="vSmooth"></span><input id="smooth" type="range" min="0" max="0.95" step="0.01" value="0.80"></label>
+  <label>Hold time to select (seconds): <span id="vDwell"></span><input id="dwell" type="range" min="0.2" max="4" step="0.1" value="1.2"></label>
+  <label>Snap pull: <span id="vSnap"></span><input id="snap" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+  <div class="row"><input type="checkbox" id="always" checked><label for="always" style="margin:0">Snap: always pulled to the nearest dinosaur</label></div>
+  <div class="row"><input type="checkbox" id="show"><label for="show" style="margin:0">Show hotspots</label></div>
+  <div class="row"><input type="checkbox" id="mouse" checked><label for="mouse" style="margin:0">Mouse / touch control (for testing)</label></div>
+  <div class="row"><input type="checkbox" id="camview"><label for="camview" style="margin:0">Show camera view</label></div>
+  <div id="status">Ready. Mouse or touch works now; press Start camera for head tracking.</div>
+</div>
+
+<div id="start">
+  <div style="font-size:30px;font-weight:700">Dinosaurs</div>
+  <button id="go">Start</button>
+  <button id="goCam" class="alt">Start with head tracking</button>
+</div>
+
+<script src="dinos.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const svg = $('svg'), pic = $('pic'), banner = $('banner'), statusEl = $('status');
+const NS = 'http://www.w3.org/2000/svg';
+const W = window.PIC_W, H = window.PIC_H, D = window.DINOS;
+pic.src = window.PICTURE;
+
+/* ---------- hotspot drawing ---------- */
+D.forEach((d, i) => {
+  const g = document.createElementNS(NS, 'g'); g.id = 'g' + i;
+  const base = document.createElementNS(NS, 'ellipse');
+  base.setAttribute('cx', d.cx); base.setAttribute('cy', d.cy); base.setAttribute('rx', d.rx); base.setAttribute('ry', d.ry);
+  base.setAttribute('fill', 'none'); base.setAttribute('stroke', 'rgba(255,255,255,.0)'); base.setAttribute('stroke-width', 5);
+  base.setAttribute('class', 'base');
+  const prog = base.cloneNode(); prog.setAttribute('class', 'prog');
+  prog.setAttribute('pathLength', 100); prog.setAttribute('stroke', '#fde047'); prog.setAttribute('stroke-width', 12);
+  prog.setAttribute('stroke-linecap', 'round'); prog.setAttribute('stroke-dasharray', '0 100'); prog.setAttribute('opacity', 0);
+  const glow = base.cloneNode(); glow.setAttribute('class', 'glow');
+  glow.setAttribute('fill', 'rgba(255,255,255,.18)'); glow.setAttribute('stroke', '#fff'); glow.setAttribute('stroke-width', 14); glow.setAttribute('opacity', 0);
+  glow.style.transition = 'opacity .3s';
+  g.append(base, glow, prog); svg.appendChild(g);
+});
+const cursor = document.createElementNS(NS, 'circle');
+cursor.id = 'cursor'; cursor.setAttribute('r', 22); cursor.setAttribute('fill', 'rgba(59,130,246,.35)');
+cursor.setAttribute('stroke', '#fff'); cursor.setAttribute('stroke-width', 5);
+svg.appendChild(cursor);
+const els = D.map((_, i) => ({
+  base: svg.querySelector(`#g${i} .base`), prog: svg.querySelector(`#g${i} .prog`), glow: svg.querySelector(`#g${i} .glow`)
+}));
+
+/* ---------- settings ---------- */
+const S = { sens: 2.5, smooth: .8, dwell: 1.2, snap: .6, always: true, mouse: true, paused: false };
+function bind(id, key, vid, fmt) {
+  const el = $(id), v = vid && $(vid);
+  const upd = () => { S[key] = parseFloat(el.value); if (v) v.textContent = fmt ? fmt(S[key]) : S[key]; };
+  el.addEventListener('input', upd); upd();
+}
+bind('sens', 'sens', 'vSens'); bind('smooth', 'smooth', 'vSmooth'); bind('dwell', 'dwell', 'vDwell', x => x.toFixed(1)); bind('snap', 'snap', 'vSnap');
+$('always').onchange = e => S.always = e.target.checked;
+$('mouse').onchange = e => { S.mouse = e.target.checked; };
+$('show').onchange = e => els.forEach(x => x.base.setAttribute('stroke', e.target.checked ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,0)'));
+$('camview').onchange = e => $('cam').style.display = e.target.checked ? 'block' : 'none';
+$('gear').onclick = () => $('panel').classList.toggle('open');
+$('btnPause').onclick = () => { S.paused = !S.paused; $('btnPause').textContent = S.paused ? 'Resume' : 'Pause'; document.body.classList.toggle('paused', S.paused); if (S.paused) stopSound(); };
+$('btnFull').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); };
+const setStatus = t => statusEl.textContent = t;
+
+/* ---------- sound ---------- */
+let current = null, speaking = false;
+function stopSound() { if (current) { current.pause(); current = null; } speechSynthesis && speechSynthesis.cancel(); speaking = false; hideBanner(); }
+function isBusy() { return (current && !current.paused && !current.ended) || speaking; }
+function speakName(name, done) {
+  if (!('speechSynthesis' in window)) { done(); return; }
+  speaking = true;
+  const u = new SpeechSynthesisUtterance(name); u.rate = .85;
+  u.onend = u.onerror = () => { speaking = false; done(); };
+  speechSynthesis.speak(u);
+}
+function playDino(i) {
+  const d = D[i];
+  showBanner(d.name, i);
+  const finish = () => { hideBanner(); };
+  let fell = false;
+  const fallback = () => { if (fell) return; fell = true; current = null; speakName(d.name, finish); };
+  const a = new Audio(d.audio); current = a;
+  a.addEventListener('error', fallback);
+  a.addEventListener('ended', finish);
+  a.play().catch(fallback);
+}
+function showBanner(t, i) { banner.textContent = t; banner.classList.add('on'); els.forEach((x, k) => x.glow.setAttribute('opacity', k === i ? 1 : 0)); }
+function hideBanner() { banner.classList.remove('on'); els.forEach(x => x.glow.setAttribute('opacity', 0)); }
+
+/* ---------- pointer (mouse / touch / head) ---------- */
+let raw = { x: W / 2, y: H / 2 };   // target position in picture pixels
+let pos = { x: W / 2, y: H / 2 };   // smoothed
+function toPic(clientX, clientY) {
+  const r = svg.getBoundingClientRect();
+  return { x: (clientX - r.left) / r.width * W, y: (clientY - r.top) / r.height * H };
+}
+function onPointer(e) {
+  if (!S.mouse || headActive) return;
+  const t = e.touches ? e.touches[0] : e; if (!t) return;
+  raw = toPic(t.clientX, t.clientY);
+}
+window.addEventListener('mousemove', onPointer);
+window.addEventListener('touchstart', onPointer, { passive: true });
+window.addEventListener('touchmove', onPointer, { passive: true });
+
+/* ---------- head tracking (MediaPipe Face Landmarker) ---------- */
+let headActive = false, landmarker = null, lastVideoTime = -1;
+let neutral = null, latest = null;
+const video = $('cam');
+async function startCamera() {
+  try {
+    setStatus('Loading head tracking… (needs internet the first time)');
+    const mp = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+    const fileset = await mp.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    const opts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: d }, runningMode: 'VIDEO', numFaces: 1 });
+    try { landmarker = await mp.FaceLandmarker.createFromOptions(fileset, opts('GPU')); }
+    catch (e) { landmarker = await mp.FaceLandmarker.createFromOptions(fileset, opts('CPU')); }
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
+    video.srcObject = stream; await video.play();
+    headActive = true; neutral = null;
+    setStatus('Head tracking on. Ask the child to face the screen, then press Recalibrate if needed.');
+  } catch (err) {
+    headActive = false;
+    setStatus('Camera or tracking could not start (' + (err.message || err) + '). Mouse / touch still works.');
+  }
+}
+$('btnCam').onclick = startCamera;
+$('btnCal').onclick = () => { neutral = latest ? { ...latest } : null; setStatus(neutral ? 'Calibrated to the current head position.' : 'No face seen yet.'); };
+
+function readHead(now) {
+  if (!headActive || video.currentTime === lastVideoTime || video.readyState < 2) return;
+  lastVideoTime = video.currentTime;
+  const res = landmarker.detectForVideo(video, now);
+  const lm = res.faceLandmarks && res.faceLandmarks[0];
+  if (!lm) return;
+  const nose = lm[1], le = lm[33], re = lm[263];
+  const eyeDist = Math.hypot(le.x - re.x, le.y - re.y) || 1e-3;
+  const mx = (le.x + re.x) / 2, my = (le.y + re.y) / 2;
+  // yaw and pitch estimates, independent of how far the child sits from the camera
+  latest = { yaw: (nose.x - mx) / eyeDist, pitch: (nose.y - my) / eyeDist };
+  if (!neutral) neutral = { ...latest };
+  const dx = -(latest.yaw - neutral.yaw);      // mirrored so turning right moves the cursor right
+  const dy = (latest.pitch - neutral.pitch);
+  raw = { x: W / 2 + dx * S.sens * W * 1.1, y: H / 2 + dy * S.sens * H * 1.6 };
+  raw.x = Math.max(0, Math.min(W, raw.x)); raw.y = Math.max(0, Math.min(H, raw.y));
+}
+
+/* ---------- selection logic ---------- */
+function normDist(d, p) { return Math.hypot((p.x - d.cx) / d.rx, (p.y - d.cy) / d.ry); }
+let cand = -1, held = 0, lastFired = -1, lastFiredAt = 0;
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min(.1, (now - prev) / 1000); prev = now;
+  if (!S.paused) readHead(now / 1);
+  // smoothing (frame-rate independent)
+  const alpha = 1 - Math.pow(S.smooth, dt * 60);
+  pos.x += (raw.x - pos.x) * alpha;
+  pos.y += (raw.y - pos.y) * alpha;
+
+  // candidate hotspot
+  let best = -1, bestD = Infinity;
+  D.forEach((d, i) => { const n = normDist(d, pos); if (n < bestD) { bestD = n; best = i; } });
+  if (!S.always && bestD > 1) best = -1;
+
+  // cursor display with magnetic pull
+  let cx = pos.x, cy = pos.y;
+  if (best >= 0 && S.snap > 0) {
+    const d = D[best];
+    cx = pos.x + (d.cx - pos.x) * S.snap; cy = pos.y + (d.cy - pos.y) * S.snap;
+  }
+  cursor.setAttribute('cx', cx); cursor.setAttribute('cy', cy);
+
+  // dwell: the same dinosaur can repeat only after 6 s or after the child has looked elsewhere
+  if (S.paused) best = -1;
+  if (best !== cand) { cand = best; held = 0; }
+  if (cand >= 0) {
+    const repeatBlocked = cand === lastFired && now - lastFiredAt < 6000;
+    if (!repeatBlocked && !isBusy()) held += dt; else held = 0;
+    if (held >= S.dwell) { held = 0; lastFired = cand; lastFiredAt = now; playDino(cand); }
+  }
+  els.forEach((x, i) => {
+    const on = i === cand && held > 0;
+    x.prog.setAttribute('opacity', on ? .95 : 0);
+    x.prog.setAttribute('stroke-dasharray', `${on ? Math.min(100, held / S.dwell * 100) : 0} 100`);
+  });
+  requestAnimationFrame(frame);
+}
+
+/* ---------- start screen ---------- */
+function begin(withCam) {
+  $('start').remove();
+  // unlock audio/speech on a user gesture
+  const a = new Audio(); a.play().catch(() => {});
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (withCam) { $('mouse').checked = false; S.mouse = false; startCamera(); }
+  requestAnimationFrame(t => { prev = t; frame(t); });
+}
+$('go').onclick = () => begin(false);
+$('goCam').onclick = () => begin(true);
+})();
+</script>
+</body>
+</html>
