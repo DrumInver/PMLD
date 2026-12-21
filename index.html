@@ -5,39 +5,76 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PMLD Communication Centre</title>
 <style>
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
 body {
   font-family: Arial, sans-serif;
   background: #edf3f8;
   text-align: center;
   margin: 0;
-  padding: 30px;
+  padding: 2vh 2vw;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
 }
-h1 { color: #193b59; }
-p { color: #42566a; font-size: 18px; }
+
+h1 {
+  color: #193b59;
+  margin: 0 0 0.5vh;
+  font-size: clamp(22px, 4vh, 40px);
+}
+
+.subtitle {
+  color: #42566a;
+  margin: 0 0 2vh;
+  font-size: clamp(13px, 2.2vh, 18px);
+}
+
+/* 5 columns x 3 rows, filling the space left on screen */
 .activities {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 20px;
-  max-width: 800px;
-  margin: 30px auto;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 1.5vh 1.5vw;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
 }
+
 .activities a {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   background: white;
-  padding: 35px 15px;
+  padding: 8px;
   border-radius: 15px;
   color: #193b59;
   text-decoration: none;
-  font-size: 22px;
+  font-size: clamp(15px, 2.8vh, 26px);
   font-weight: bold;
   box-shadow: 0 3px 10px #ccd5df;
+  overflow: hidden;
 }
-.activities a:hover { background: #dcecff; }
+.activities a small {
+  font-size: 0.6em;
+  font-weight: normal;
+  color: #42566a;
+  margin-top: 0.4em;
+}
+.activities a:hover,
+.activities a:focus { background: #dcecff; }
 
-.info-box {
-  max-width: 800px;
-  margin: 30px auto;
-  padding: 20px 25px;
+/* Help text tucked away so the tiles fit on screen */
+details.info-box {
+  width: 100%;
+  max-width: 1400px;
+  margin: 1.5vh auto 0;
   background: white;
   border-radius: 15px;
   box-shadow: 0 3px 10px #ccd5df;
@@ -45,66 +82,91 @@ p { color: #42566a; font-size: 18px; }
   color: #42566a;
   font-size: 14px;
   line-height: 1.5;
+  padding: 8px 20px;
+}
+details.info-box summary {
+  cursor: pointer;
+  font-weight: bold;
+  color: #193b59;
+}
+details.info-box[open] {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+details.info-box p { margin: 8px 0; font-size: 14px; color: #42566a; }
+
+/* Small screens: fall back to a scrolling layout */
+@media (max-width: 700px) {
+  body { height: auto; }
+  .activities {
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: 110px;
+  }
 }
 </style>
 </head>
 <body>
 
 <h1>PMLD Communication Centre</h1>
-<p>experimental digital activities for people with profound learning and communication difficulties</p>
+<p class="subtitle">experimental digital activities for people with profound learning and communication difficulties</p>
 
 <div class="activities">
-  <a href="movement.html">Flutter <br> <small>movement</small></a>
+  <a href="movement.html">Flutter <small>movement</small></a>
 
   <a href="https://druminver.github.io/PMLD/ChatterDots/ChatterDots.html">
-    ChatterDots <br> <small>head direction</small>
+    ChatterDots <small>head direction</small>
   </a>
 
   <a href="https://druminver.github.io/PMLD/PB/picture_board_magnetic_v2.html">
-    PictureBoard <br> <small>head direction</small>
+    PictureBoard <small>head direction</small>
   </a>
 
-  <a href="stillness.html">Stillness <br> <small>head movement</small></a>
+  <a href="stillness.html">Stillness <small>head movement</small></a>
 
   <a href="splash.html">SoundSplash</a>
 
   <a href="https://druminver.github.io/PMLD/Farm/index.html">
-    Farm <br> <small>sound activated</small>
+    Farm <small>sound activated</small>
   </a>
 
   <a href="https://druminver.github.io/PMLD/HeadMove/HMKA.html">
-    HeadMove <br> <small>movement activated</small>
+    HeadMove <small>movement activated</small>
   </a>
 
   <a href="https://druminver.github.io/PMLD/Revelation/Revelation.html">
-    Revelation <br> <small>head direction</small>
+    Revelation <small>head direction</small>
   </a>
 
   <a href="https://druminver.github.io/PMLD/Button/κουμπί.html">
-    Πάτα το κουμπί <br> <small>switch or spacebar</small>
+    Πάτα το κουμπί <small>switch or spacebar</small>
+  </a>
 
   <a href="https://druminver.github.io/PMLD/Drift/ChatterDots3.html">
-    ChatterDots3 <br> <small>head direction</small>
+    ChatterDots3 <small>head direction</small>
+  </a>
 
   <a href="https://druminver.github.io/PMLD/Shopping/index.html">
-    Shopping <br> <small>Class 12</small>
+    Shopping <small>Class 12</small>
+  </a>
 
   <a href="https://druminver.github.io/PMLD/Dinosaurs/index.html">
-    Dinosaurs <br> <small>head direction or mouse</small>
+    Dinosaurs <small>head direction or mouse</small>
+  </a>
 
   <a href="https://druminver.github.io/PMLD/Clar/index.html">
-   Clàr-Dhealbhan  <br> <small>head direction</small>
+    Clàr-Dhealbhan <small>head direction</small>
   </a>
 </div>
 
-<div class="info-box">
+<details class="info-box">
+  <summary>Help and information</summary>
   <p>Activities that use head direction or movement need the device camera to be switched on. You can find this at the bottom of each page. On most devices, head detection is the best option and is more reliable than eye-gaze.</p>
   <p>Calibration increases the accuracy of the camera. It will highlight each corner. Look at each one and press the spacebar to enter.</p>
   <p>The sound activated pages need a microphone. It may need to be turned on at the bottom of the page or in device settings.</p>
   <p>Switch activities use a single switch interfaced into the computer, or the spacebar.</p>
-  <p>Dinosaurs Head direction with no calibration but takes a few seconds to load or use a mouse.</p>
-</div>
-</div>
+  <p>Dinosaurs: head direction with no calibration but takes a few seconds to load, or use a mouse.</p>
+</details>
 
 </body>
 </html>
