@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#151a2e">
+<title>Theremin</title>
+<style>
+:root{color-scheme:dark;--bg:#151a2e;--panel:#202744;--ink:#edf0ff;--muted:#b7bfdc;--hot:#b99aff;--btn:#b99aff}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:900px;padding:clamp(14px,3vw,28px);background:radial-gradient(ellipse at top,#29335a 0,var(--bg) 65%);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+h1{font:600 clamp(2rem,6vw,3rem) Georgia,serif;margin:0 0 6px}
+p{margin:8px 0 14px}
+.intro{color:var(--muted);max-width:70ch}
+.panel{background:var(--panel);border:1px solid #ffffff20;border-radius:16px;padding:16px;margin:14px 0}
+.controls{display:flex;flex-wrap:wrap;gap:10px}
+button{font:600 15px system-ui,sans-serif;padding:10px 16px;border:1px solid var(--hot);border-radius:10px;background:var(--hot);color:#17132a;cursor:pointer}
+button.secondary{background:transparent;color:var(--ink);border-color:#8993ba}
+button:disabled{opacity:.42;cursor:not-allowed}
+button:focus-visible{outline:3px solid white;outline-offset:3px}
+#status{color:var(--hot);font-weight:650;min-height:1.5em}
+canvas{width:100%;aspect-ratio:4/3;object-fit:contain;background:#000;border-radius:14px;display:block}
+.hints{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;color:var(--muted);font-size:.93rem}
+.hints div{background:#ffffff09;border-radius:10px;padding:10px}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Head Theremin</h1>
+  <p class="intro">Make music with your face. Turn your head to change pitch, look up for a brighter tone, tilt sideways for vibrato, and raise or lower your head to control volume. Your movement also paints the screen with colour.</p>
+</header>
+
+<section class="panel" aria-label="Main controls">
+  <div class="controls">
+    <button id="start">Start camera &amp; sound</button>
+    <button id="centre" class="secondary" disabled>Set neutral position</button>
+  </div>
+  <p id="status" role="status" aria-live="polite">Allow camera access when asked. Headphones are recommended.</p>
+  <canvas id="c" width="640" height="480" aria-label="Live camera view with musical colour effects"></canvas>
+  <video id="v" playsinline muted hidden></video>
+</section>
+
+<section class="panel" aria-label="Music controls">
+  <strong>Loop and rhythm</strong>
+  <p class="controls">
+    <button id="drums" disabled>Drums: off (D)</button>
+    <button id="rec" disabled>Record loop (R)</button>
+    <button id="undo" class="secondary" disabled>Undo last loop (U)</button>
+  </p>
+  <small>Keyboard shortcuts: D = drums, R = record a loop, U = undo the last loop.</small>
+</section>
+
+<section class="panel">
+  <strong>How to play</strong>
+  <div class="hints">
+    <div><b>Turn left / right</b><br>Change the musical note.</div>
+    <div><b>Look up / down</b><br>Change the tone brightness.</div>
+    <div><b>Raise / lower your head</b><br>Raise to get louder; lower to get quieter.</div>
+    <div><b>Tilt your head</b><br>Add vibrato.</div>
+    <div><b>Open your mouth</b><br>Trigger a clap-like snare.</div>
+    <div><b>Colour wash</b><br>Moves through rich, saturated colours as you play.</div>
+  </div>
+  <p><small>Tip: After the camera starts, look straight ahead and press “Set neutral position”. Keep your face visible and move gently at first.</small></p>
+</section>
+
+<script type="module">
+const $=id=>document.getElementById(id), v=$('v'), canvas=$('c'), g=canvas.getContext('2d');
+const say=t=>$('status').textContent=t;
+const BASE='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const notes=[48,50,52,55,57,60,62,64,67,69,72,74,76];
+const clamp=x=>Math.min(1,Math.max(0,x));
+let tracker,audio,osc,filter,amp,depth,noise,zero,raw;
+let smooth={x:0,y:0,m:.5,r:0},last=-1,vol=.5,shut=0,prev=0,mouthOpen=false;
+const E=.3125,L=16*E;
+let step=0,next=0,drumsOn=false,armed=false,rec=null,layers=[],timer=null,raf=null;
+
+function hit(t,kind,level){
+  const gain=audio.createGain(); gain.connect(audio.destination);
+  gain.gain.setValueAtTime(level,t);
+  gain.gain.exponentialRampToValueAtTime(.001,t+.18);
+  let src;
+  if(kind==='kick'){
+    src=audio.createOscillator();
+    src.frequency.setValueAtTime(140,t);
+    src.frequency.exponentialRampToValueAtTime(45,t+.15);
+    src.connect(gain);
+  }else{
+    src=audio.createBufferSource(); src.buffer=noise;
+    const hp=audio.createBiquadFilter(); hp.type='highpass';
+    hp.frequency.value=kind==='hat'?7000:1500;
+    src.connect(hp); hp.connect(gain);
+  }
+  src.start(t); src.stop(t+.2);
+}
+function play(layer,at){
+  for(const [offset,freq,cutoff,level] of layer.frames){
+    layer.o.frequency.setTargetAtTime(freq,at+offset,.04);
+    layer.f.frequency.setTargetAtTime(cutoff,at+offset,.05);
+    layer.a.gain.setTargetAtTime(level,at+offset,.05);
+  }
+}
+function addLayer(frames,start){
+  const o=audio.createOscillator(), f=audio.createBiquadFilter(), a=audio.createGain();
+  o.type='triangle'; f.Q.value=4; a.gain.value=0;
+  o.connect(f); f.connect(a); a.connect(audio.destination); o.start();
+  const layer={o,f,a,frames}; layers.push(layer); play(layer,start+L);
+  $('undo').disabled=false;
+}
+function tick(){
+  if(!audio)return;
+  while(next<audio.currentTime+.2){
+    if(step===0){
+      layers.forEach(layer=>play(layer,next));
+      if(armed){armed=false;rec={start:next,frames:[]};}
+    }
+    if(drumsOn){
+      if(step%8===0||step===11)hit(next,'kick',.5);
+      if(step%8===4)hit(next,'snare',.25);
+      hit(next,'hat',.08);
+    }
+    step=(step+1)%16; next+=E;
+  }
+  if(rec&&audio.currentTime>=rec.start+L){
+    addLayer(rec.frames,rec.start); rec=null; say('Loop added. Play another whenever you like.');
+  }else if(rec&&audio.currentTime>=rec.start){
+    say('Recording your loop…');
+  }
+}
+function makeSound(){
+  audio=new AudioContext();
+  filter=audio.createBiquadFilter(); filter.Q.value=6;
+  amp=audio.createGain(); amp.gain.value=0;
+  const lfo=audio.createOscillator(); lfo.frequency.value=5.5;
+  depth=audio.createGain(); depth.gain.value=0;
+  lfo.connect(depth); lfo.start();
+  osc=['sawtooth','triangle'].map((type,i)=>{
+    const o=audio.createOscillator(); o.type=type; o.detune.value=i*7;
+    depth.connect(o.detune); o.connect(filter); o.start(); return o;
+  });
+  const echo=audio.createDelay(); echo.delayTime.value=.33;
+  const fb=audio.createGain(); fb.gain.value=.4;
+  filter.connect(amp); amp.connect(audio.destination);
+  amp.connect(echo); echo.connect(fb); fb.connect(echo); echo.connect(audio.destination);
+}
+$('drums').onclick=()=>{
+  drumsOn=!drumsOn;
+  $('drums').textContent=`Drums: ${drumsOn?'on':'off'} (D)`;
+  say(drumsOn?'Drums on.':'Drums off.');
+};
+$('rec').onclick=()=>{
+  if(!rec&&!armed){armed=true;say('Recording will start at the beginning of the next loop.');}
+};
+$('undo').onclick=()=>{
+  const layer=layers.pop();
+  if(layer){layer.o.stop();layer.a.disconnect();}
+  $('undo').disabled=!layers.length;
+  say(layer?'Last loop removed.':'There is no loop to undo.');
+};
+addEventListener('keydown',e=>{
+  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(['INPUT','TEXTAREA'].includes(document.activeElement?.tagName))return;
+  const id={d:'drums',r:'rec',u:'undo'}[e.key.toLowerCase()];
+  if(id&&!$(id).disabled)$(id).click();
+});
+
+$('start').onclick=async()=>{
+  $('start').disabled=true; say('Starting camera and loading the face tracker…');
+  try{
+    if(!audio)makeSound();
+    await audio.resume();
+    if(!noise){
+      noise=audio.createBuffer(1,audio.sampleRate/4,audio.sampleRate);
+      const data=noise.getChannelData(0);
+      for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+    }
+    v.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});
+    await v.play();
+    const {FaceLandmarker,FilesetResolver}=await import(BASE+'/vision_bundle.mjs');
+    tracker=await FaceLandmarker.createFromOptions(
+      await FilesetResolver.forVisionTasks(BASE+'/wasm'),
+      {baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'},
+       runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:true}
+    );
+    $('centre').disabled=false;
+    $('drums').disabled=false;
+    $('rec').disabled=false;
+    next=audio.currentTime+.1;
+    timer=setInterval(tick,25);
+    say('Ready. Face the screen, then set your neutral position.');
+    raf=requestAnimationFrame(frame);
+  }catch(e){
+    v.srcObject?.getTracks().forEach(track=>track.stop());
+    $('start').disabled=false;
+    say('Could not start: '+e.message+'. Check camera permission and your internet connection, then try again.');
+  }
+};
+$('centre').onclick=()=>{
+  if(raw){zero={...raw};vol=.5;smooth.m=.5;say('Neutral position set. Raise your head to get louder; lower it to get quieter.');}
+  else say('No face detected yet. Make sure your face is visible.');
+};
+
+function frame(){
+  raf=requestAnimationFrame(frame);
+  if(!tracker||v.currentTime===last)return;
+  last=v.currentTime;
+  const res=tracker.detectForVideo(v,performance.now());
+  const p=res.faceLandmarks?.[0],t=audio.currentTime;
+  g.save();g.translate(640,0);g.scale(-1,1);g.drawImage(v,0,0,640,480);g.restore();
+  if(!p){
+    amp.gain.setTargetAtTime(0,t,.1);
+    g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,640,480);
+    g.fillStyle='#fff';g.font='20px system-ui';g.fillText('Face not detected — look toward the camera',24,42);
+    return;
+  }
+  const a=p[33],b=p[263],n=p[1];
+  const w=(b.x-a.x)*640,h=(b.y-a.y)*480,eyes=Math.max(1,Math.hypot(w,h));
+  raw={
+    x:((a.x+b.x)/2-n.x)*640/eyes,
+    y:(n.y-(a.y+b.y)/2)*480/eyes,
+    r:Math.atan2(h,w),
+    headY:(a.y+b.y)/2
+  };
+  const categories=res.faceBlendshapes?.[0]?.categories||[];
+  const sc=Object.fromEntries(categories.map(c=>[c.categoryName,c.score]));
+  const jaw=sc.jawOpen||0,blink=((sc.eyeBlinkLeft||0)+(sc.eyeBlinkRight||0))/2;
+  zero??={...raw};
+  const dt=Math.min(.1,prev?t-prev:0);prev=t;
+  const eyeLimit=.15;
+  shut=blink>eyeLimit?shut+dt:0;
+
+  // Head height controls loudness: lifting the head raises volume.
+  // headY is a normalized camera coordinate, so upward movement makes it smaller.
+  vol=clamp(.5+(zero.headY-raw.headY)*5);
+
+  if(jaw>.35&&!mouthOpen){mouthOpen=true;hit(t,'snare',.4);}
+  else if(jaw<.2)mouthOpen=false;
+
+  const target={
+    x:clamp(.5+(raw.x-zero.x)*1.4),
+    y:clamp(.5-(raw.y-zero.y)*2.5),
+    m:vol,
+    r:clamp((Math.abs(raw.r-zero.r)-.08)*3)
+  };
+  for(const k in smooth)smooth[k]+=(target[k]-smooth[k])*.3;
+  const i=Math.round(smooth.x*(notes.length-1));
+  const freq=440*2**((notes[i]-69)/12);
+  osc.forEach(o=>o.frequency.setTargetAtTime(freq,t,.04));
+  filter.frequency.setTargetAtTime(200*2**(smooth.y*5),t,.05);
+  amp.gain.setTargetAtTime(smooth.m*.25,t,.05);
+  depth.gain.setTargetAtTime(smooth.r*60,t,.1);
+  if(rec&&t>=rec.start&&t<rec.start+L)
+    rec.frames.push([t-rec.start,freq,200*2**(smooth.y*5),smooth.m*.2]);
+
+  // Rich, saturated colour wash with a bright pitch band.
+  const hue=i/(notes.length-1)*300;
+  g.fillStyle=`hsla(${hue},100%,55%,${.42+vol*.38})`;
+  g.fillRect(0,0,640,480);
+  const wash=g.createLinearGradient(0,0,640,480);
+  wash.addColorStop(0,`hsla(${hue+35},100%,65%,.48)`);
+  wash.addColorStop(.5,`hsla(${hue+120},100%,50%,.25)`);
+  wash.addColorStop(1,`hsla(${hue+220},100%,65%,.45)`);
+  g.fillStyle=wash;g.fillRect(0,0,640,480);
+  const bandWidth=640/notes.length;
+  g.fillStyle=`rgba(185,154,255,${.4+smooth.m*.55})`;
+  g.fillRect(i*bandWidth,0,bandWidth,480);
+
+  g.fillStyle='#fff';g.font='14px system-ui';
+  g.fillText('VOLUME',14,22);g.fillStyle='rgba(255,255,255,.35)';g.fillRect(82,12,150,9);
+  g.fillStyle='#fff';g.fillRect(82,12,vol*150,9);
+  if(shut>.25){g.fillStyle='#fff';g.fillText('Eyes closed',14,44);}
+  notes.forEach((m,j)=>{
+    const names={0:'C',2:'D',4:'E',5:'F',7:'G',9:'A',11:'B'};
+    g.fillStyle='rgba(255,255,255,.9)';
+    g.fillText(names[m%12],j*bandWidth+bandWidth/2-4,465);
+  });
+}
+</script>
+</body>
+</html>
