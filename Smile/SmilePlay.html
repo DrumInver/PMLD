@@ -8,38 +8,41 @@
 body{margin:0;padding:16px;background:#10202c;color:#eef4f8;font:18px Verdana,sans-serif;text-align:center}
 #video{width:100%;height:65vh;background:#000;border-radius:10px}
 #cam{width:160px;transform:scaleX(-1);border-radius:8px;vertical-align:middle}
-button,select{font:inherit;padding:8px 12px;margin:6px}
-meter{width:200px;height:20px;vertical-align:middle}
+button{font:inherit;padding:8px 12px;margin:6px}
+meter{width:160px;height:20px;vertical-align:middle}
 .full #setup{display:none}
 </style>
 </head>
 <body>
-<video id="video" playsinline></video>
-<p id="msg" role="status">Choose a video, then press Start.</p>
-<p><video id="cam" autoplay playsinline muted></video> <meter id="level" min="0" max="1" value="0"></meter></p>
+<video id="video" playsinline preload="auto"></video>
+<p id="msg" role="status">Press Start.</p>
+<p><video id="cam" autoplay playsinline muted></video></p>
+<p>Smile <meter id="smileLevel" min="0" max="1" value="0"></meter>
+Eyebrows <meter id="browsLevel" min="0" max="1" value="0"></meter></p>
 <div id="setup">
-<p><label>Video <input id="file" type="file" accept="video/*"></label></p>
-<label>Play when the child <select id="which">
-<option value="either">smiles or raises eyebrows</option>
-<option value="smile">smiles</option>
-<option value="brows">raises eyebrows</option></select></label>
-<p><label>Strength needed <input id="need" type="range" min="0.1" max="0.9" step="0.05" value="0.4"></label>
-<label>Hold (seconds) <input id="hold" type="number" min="0" max="3" step="0.1" value="0.4" style="width:4em"></label></p>
+<p><label>Smile strength needed <input id="smileNeed" type="range" min="0.1" max="0.9" step="0.05" value="0.4"></label></p>
+<p><label>Eyebrow strength needed <input id="browsNeed" type="range" min="0.1" max="0.9" step="0.05" value="0.4"></label></p>
+<p><label>Hold (seconds) <input id="hold" type="number" min="0" max="3" step="0.1" value="0.4" style="width:4em"></label></p>
 </div>
 <button id="start">Start</button>
 <button id="rest">Set resting face</button>
 <button id="stop">Stop video</button>
 <button id="hide">Hide or show settings</button>
 <script type="module">
+// Change these to match your two file names exactly, including capital letters
+const VIDEOS={smile:'Smile.mp4',brows:'farm2.mp4'};
+
 const $=id=>document.getElementById(id),video=$('video');
-let model,last=-1,since=0,ready=true,raw={smile:0,brows:0},base={smile:0,brows:0};
-$('file').onchange=e=>{const f=e.target.files[0];if(f){video.src=URL.createObjectURL(f);$('msg').textContent=model?'Ready.':'Now press Start.'}};
+let model,last=-1,since=0,choice=null,ready=true,raw={smile:0,brows:0},base={smile:0,brows:0};
+video.src=VIDEOS.smile;
 $('rest').onclick=()=>{base={...raw};$('msg').textContent='Resting face set.'};
 $('stop').onclick=()=>{video.pause();video.currentTime=0};
 $('hide').onclick=()=>document.body.classList.toggle('full');
 video.onended=()=>{video.currentTime=0;$('msg').textContent='Ready.'};
+video.onerror=()=>{$('msg').textContent='Could not load '+video.getAttribute('src')+'. Check the file name.'};
 $('start').onclick=async()=>{
-  if(!video.src){$('msg').textContent='Choose a video first.';return}
+  // a tap on Start lets iPad and Safari play sound later
+  video.play().catch(()=>{});video.pause();
   $('start').disabled=true;$('msg').textContent='Loading, please wait…';
   try{
     const url='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
@@ -58,18 +61,26 @@ function loop(){
   const c=$('cam'),now=performance.now();
   if(c.currentTime===last)return;last=c.currentTime;
   const r=model.detectForVideo(c,now);
-  if(!r.faceBlendshapes.length){since=0;$('level').value=0;return}
+  if(!r.faceBlendshapes.length){choice=null;$('smileLevel').value=$('browsLevel').value=0;return}
   const s={};r.faceBlendshapes[0].categories.forEach(k=>s[k.categoryName]=k.score);
   raw={smile:(s.mouthSmileLeft+s.mouthSmileRight)/2,
        brows:(s.browInnerUp+s.browOuterUpLeft+s.browOuterUpRight)/3};
-  const w=$('which').value;
-  const level=Math.max(0,...(w==='either'?['smile','brows']:[w]).map(k=>raw[k]-base[k]));
-  $('level').value=level;
-  if(level<$('need').value){since=0;if(video.paused)ready=true;return}
-  since=since||now;
+  // pick whichever gesture is furthest past its own threshold
+  let best=null,margin=0;
+  for(const k in VIDEOS){
+    const level=Math.max(0,raw[k]-base[k]);
+    $(k+'Level').value=level;
+    const over=level-$(k+'Need').value;
+    if(over>=0&&(!best||over>margin)){best=k;margin=over}
+  }
+  if(!best){choice=null;if(video.paused)ready=true;return}
+  if(best!==choice){choice=best;since=now}
   // the face must relax after a video before it can start another
   if(ready&&video.paused&&now-since>=$('hold').value*1000){
-    ready=false;video.play().catch(()=>$('msg').textContent='This video could not play. Try an MP4.');
+    ready=false;
+    if(video.getAttribute('src')!==VIDEOS[best])video.src=VIDEOS[best];
+    $('msg').textContent='Playing.';
+    video.play().catch(()=>$('msg').textContent='Could not play '+VIDEOS[best]+'.');
   }
 }
 </script>
