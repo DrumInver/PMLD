@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Float Dot</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#061a40">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#061a40;color:#fff;font:18px system-ui,sans-serif;touch-action:none}
+#setup{position:fixed;inset:0;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:14px;max-width:460px;margin:auto}
+h1{margin:0;font-size:30px}
+button,.pick{font:600 19px system-ui;border:0;border-radius:14px;padding:16px;background:#fff;color:#061a40;text-align:center}
+#cam{background:#ffd23f;font-size:24px;padding:26px}#cam.ok{background:#4ade80}
+#go:disabled{opacity:.4}input{display:none}p{margin:0}
+#play{position:fixed;inset:0;display:none}
+#dot{position:absolute;left:0;top:0;width:min(30vw,60vh);aspect-ratio:1;border-radius:50%;overflow:hidden;border:6px solid #ffd23f;box-sizing:border-box;background:#1565c0}
+#dot video{width:100%;height:100%;object-fit:cover;display:block}
+#dot.on{border-color:#4ade80;box-shadow:0 0 40px #4ade80}
+#cur{position:absolute;left:0;top:0;width:26px;height:26px;margin:-13px;border-radius:50%;background:#fff;border:3px solid #000;pointer-events:none}
+.c{position:absolute;bottom:calc(12px + env(safe-area-inset-bottom));padding:10px 14px;font-size:15px;opacity:.6}
+</style></head><body>
+<div id="setup">
+<h1>Float Dot</h1>
+<button id="cam">Allow camera</button>
+<p id="help"></p>
+<label class="pick">Choose video<input id="vf" type="file" accept="video/*"></label>
+<label class="pick">Choose sounds (up to 10)<input id="sf" type="file" accept="audio/*" multiple></label>
+<p id="info"></p>
+<button id="go" disabled>Start</button>
+<p id="off">Saving for offline use…</p>
+</div>
+<div id="play">
+<div id="dot"><video id="vid" muted loop playsinline preload="auto"></video></div>
+<div id="cur"></div>
+<button class="c" id="back" style="left:12px">Settings</button>
+<button class="c" id="centre" style="right:12px">Centre</button>
+</div>
+<video id="eye" muted playsinline style="position:fixed;width:1px;height:1px;opacity:0"></video>
+<script type="module">
+const $=i=>document.getElementById(i);
+const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const eye=$('eye'),vid=$('vid'),dot=$('dot'),cur=$('cur'),audio=new Audio();
+let sounds=[],hasVideo=false,face=null,running=false,next=0;
+
+/* offline */
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>$('off').textContent='Offline saving failed. Reload while online.');
+  navigator.serviceWorker.ready.then(()=>$('off').textContent='Ready to use offline.');
+}
+navigator.storage?.persist?.();
+
+/* saved files */
+const db=new Promise((ok,no)=>{const r=indexedDB.open('floatdot',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=no});
+async function store(k,v){const d=await db;return new Promise(ok=>{const t=d.transaction('f','readwrite'),s=t.objectStore('f'),r=v===undefined?s.get(k):s.put(v,k);t.oncomplete=()=>ok(r.result)})}
+function use(v,s){
+  if(v){vid.src=URL.createObjectURL(v);hasVideo=true}
+  if(s){sounds=s.map(f=>URL.createObjectURL(f));next=0}
+  $('info').textContent=(hasVideo?'Video chosen. ':'No video yet. ')+sounds.length+' sound'+(sounds.length==1?'':'s')+' chosen.';
+  ready();
+}
+$('vf').onchange=e=>{const f=e.target.files[0];if(f){use(f);store('video',f)}};
+$('sf').onchange=e=>{const f=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).slice(0,10);if(f.length){use(null,f);store('sounds',f)}};
+use(await store('video'),await store('sounds'));
+
+/* camera */
+function ready(){$('go').disabled=!(face&&eye.srcObject&&(hasVideo||sounds.length))}
+async function camera(){
+  try{
+    eye.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480},audio:false});
+    await eye.play();
+    $('cam').textContent='Camera is on';$('cam').className='ok';$('help').textContent='';
+  }catch(e){
+    $('cam').textContent='Allow camera (try again)';
+    $('help').textContent=e.name==='NotAllowedError'?'Camera is blocked. Tap the icon left of the web address, then Permissions, then Camera, then Allow. In the installed app: Chrome menu, Settings, Site settings, Camera.':'Camera did not start. Close other camera apps and try again.';
+  }
+  ready();
+}
+$('cam').onclick=camera;
+navigator.permissions?.query({name:'camera'}).then(p=>{if(p.state==='granted')camera()}).catch(()=>{});
+
+/* face tracking */
+(async()=>{
+  try{
+    const {FaceLandmarker,FilesetResolver}=await import(CDN+'/vision_bundle.mjs');
+    const files=await FilesetResolver.forVisionTasks(CDN+'/wasm');
+    face=await FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL},runningMode:'VIDEO',numFaces:1});
+    ready();
+  }catch(e){$('off').textContent='Head tracking did not load. Connect to the internet and reload.'}
+})();
+
+/* One Euro filter, medium smoothness */
+function euro(minCut=1,beta=1.5){
+  let x,dx=0,t;
+  const a=(c,dt)=>1/(1+1/(2*Math.PI*c*dt));
+  return (v,now)=>{
+    if(x===undefined){x=v;t=now;return v}
+    const dt=Math.max((now-t)/1000,.001);t=now;
+    dx+=a(1,dt)*((v-x)/dt-dx);
+    x+=a(minCut+beta*Math.abs(dx),dt)*(v-x);
+    return x;
+  };
+}
+let fx=euro(),fy=euro(),zero=null,cx,cy,dx,dy,vx=45,vy=32,inside=0,armed=true,snapped=false,last=0,lastFrame=-1;
+
+function head(now){
+  if(eye.currentTime===lastFrame)return;
+  lastFrame=eye.currentTime;
+  const p=face.detectForVideo(eye,now).faceLandmarks[0];
+  if(!p)return;
+  const w=eye.videoWidth,h=eye.videoHeight,d=(a,b)=>Math.hypot((p[a].x-p[b].x)*w,(p[a].y-p[b].y)*h);
+  const yaw=(p[1].x-(p[234].x+p[454].x)/2)*w/d(234,454);
+  const pitch=(p[1].y-(p[33].y+p[263].y)/2)*h/d(10,152);
+  zero||={yaw,pitch};
+  const clamp=v=>Math.min(1,Math.max(0,v));
+  cx=fx(clamp(.5-(yaw-zero.yaw)*3),now)*innerWidth;
+  cy=fy(clamp(.5+(pitch-zero.pitch)*5),now)*innerHeight;
+}
+function trigger(){
+  dot.classList.add('on');
+  if(hasVideo){vid.muted=sounds.length>0;vid.play()}
+  if(sounds.length){audio.src=sounds[next];next=(next+1)%sounds.length;audio.play()}
+}
+function stop(){dot.classList.remove('on');vid.pause()}
+audio.onended=stop;
+function loop(now){
+  if(!running)return;
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  const r=dot.offsetWidth/2,active=dot.classList.contains('on');
+  if(!active){ /* drift, pausing while being scanned */
+    if(!snapped){dx+=vx*dt;dy+=vy*dt}
+    if(dx<r||dx>innerWidth-r)vx=dx<r?Math.abs(vx):-Math.abs(vx);
+    if(dy<r||dy>innerHeight-r)vy=dy<r?Math.abs(vy):-Math.abs(vy);
+  }
+  dx=Math.min(innerWidth-r,Math.max(r,dx));dy=Math.min(innerHeight-r,Math.max(r,dy));
+  if(eye.readyState>1)head(now);
+  snapped=cx!==undefined&&Math.hypot(cx-dx,cy-dy)<r*(snapped?1.7:1.35); /* magnet with hysteresis */
+  if(snapped){inside+=dt;if(inside>=.5&&armed&&!active){armed=false;trigger()}}
+  else{inside=0;armed=true}
+  dot.style.transform=`translate(${dx-r}px,${dy-r}px)`;
+  if(cx!==undefined)cur.style.transform=`translate(${snapped?dx:cx}px,${snapped?dy:cy}px)`;
+  requestAnimationFrame(loop);
+}
+dot.onpointerdown=()=>{if(!dot.classList.contains('on'))trigger()};
+if(!hasVideo)vid.removeAttribute('src');
+vid.onended=stop;
+
+let lock;
+async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch{}}
+document.onvisibilitychange=()=>{if(running&&!document.hidden){wake();eye.play()}};
+$('go').onclick=async()=>{
+  $('setup').style.display='none';$('play').style.display='block';
+  try{await document.documentElement.requestFullscreen()}catch{}
+  wake();
+  vid.loop=sounds.length>0;
+  if(hasVideo){vid.muted=true;vid.play().then(()=>{if(!dot.classList.contains('on'))vid.pause()})}
+  dx=innerWidth*.3;dy=innerHeight*.3;zero=null;cx=undefined;fx=euro();fy=euro();
+  running=true;last=performance.now();requestAnimationFrame(loop);
+};
+$('centre').onclick=()=>{zero=null;fx=euro();fy=euro()};
+$('back').onclick=()=>{running=false;audio.pause();stop();lock?.release();document.fullscreenElement&&document.exitFullscreen();$('play').style.display='none';$('setup').style.display='flex'};
+</script></body></html>
