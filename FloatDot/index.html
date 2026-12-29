@@ -33,6 +33,7 @@ button,.pick{font:600 19px system-ui;border:0;border-radius:14px;padding:16px;ba
 <button class="c" id="centre" style="right:12px">Centre</button>
 </div>
 <video id="eye" muted playsinline style="position:fixed;width:1px;height:1px;opacity:0"></video>
+<script src="media.js"></script>
 <script type="module">
 const $=i=>document.getElementById(i);
 const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
@@ -58,7 +59,15 @@ function use(v,s){
 }
 $('vf').onchange=e=>{const f=e.target.files[0];if(f){use(f);store('video',f)}};
 $('sf').onchange=e=>{const f=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).slice(0,10);if(f.length){use(null,f);store('sounds',f)}};
-use(await store('video'),await store('sounds'));
+/* files listed in media.js, unless others were chosen on this phone */
+const missing=[];
+async function get(n){try{const r=await fetch(n);if(r.ok)return await r.blob()}catch{}missing.push(n);return null}
+const M=self.MEDIA||{};
+const v=await store('video')||(M.video?await get(M.video):null);
+let s=await store('sounds');
+if(!s)s=(await Promise.all((M.sounds||[]).slice(0,10).map(get))).filter(Boolean);
+use(v,s);
+if(missing.length)$('info').textContent+=' Not found: '+missing.join(', ');
 
 /* camera */
 function ready(){$('go').disabled=!(face&&eye.srcObject&&(hasVideo||sounds.length))}
