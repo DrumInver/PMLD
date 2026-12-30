@@ -17,7 +17,7 @@ button,.pick{font:600 19px system-ui;border:0;border-radius:14px;padding:16px;ba
 .c{position:absolute;bottom:calc(12px + env(safe-area-inset-bottom));padding:10px 14px;font-size:15px;opacity:.6}
 </style></head><body>
 <div id="setup">
-<h1>Float Dot <small>v6</small></h1>
+<h1>Float Dot <small>v7</small></h1>
 <button id="cam">Allow camera</button>
 <p id="help"></p>
 <label class="pick">Choose video<input id="vf" type="file" accept="video/*"></label>
@@ -116,7 +116,7 @@ function euro(minCut=1,beta=1.5){
     return x;
   };
 }
-let fx=euro(),fy=euro(),zero=null,cx,cy,dx,dy,vx=45,vy=32,inside=0,armed=true,snapped=false,away=0,last=0,lastFrame=-1;
+let fx=euro(),fy=euro(),zero=null,cx,cy,dx,dy,vx=45,vy=32,inside=0,armed=true,snapped=false,away=0,rest=0,last=0,lastFrame=-1;
 
 function head(now){
   if(eye.currentTime===lastFrame)return;
@@ -150,10 +150,12 @@ function loop(now){
   dx=Math.min(innerWidth-r,Math.max(r,dx));dy=Math.min(innerHeight-r,Math.max(r,dy));
   if(eye.readyState>1)head(now);
   snapped=cx!==undefined&&Math.hypot(cx-dx,cy-dy)<r*(armed||active?(snapped?1.7:1.35):1); /* magnet lets go after a sound */
-  /* one look, one sound: after it ends, the marker must stay off the dot for 1s */
-  if(active){armed=false;inside=0;away=0}
-  else if(snapped){away=0;inside+=dt;if(inside>=.5&&armed){armed=false;trigger()}}
-  else{inside=0;away+=dt;if(away>=1)armed=true}
+  /* ready again after 0.3s off the dot, or 2s at most once the sound has ended */
+  if(active){armed=false;inside=0;away=0;rest=0}
+  else if(!armed){rest+=dt;away=snapped?0:away+dt;if(away>=.3||rest>=2)armed=true}
+  else if(snapped){inside+=dt;if(inside>=.5){armed=false;inside=0;away=0;rest=0;trigger()}}
+  else inside=Math.max(0,inside-dt); /* a brief wobble does not restart the hold */
+  dot.style.borderColor=armed||active?'':'#8a93a6';
   dot.style.transform=`translate(${dx-r}px,${dy-r}px)`;
   if(cx!==undefined)cur.style.transform=`translate(${snapped&&(armed||active)?dx:cx}px,${snapped&&(armed||active)?dy:cy}px)`;
   requestAnimationFrame(loop);
