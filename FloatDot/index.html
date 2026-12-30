@@ -17,11 +17,12 @@ button,.pick{font:600 19px system-ui;border:0;border-radius:14px;padding:16px;ba
 .c{position:absolute;bottom:calc(12px + env(safe-area-inset-bottom));padding:10px 14px;font-size:15px;opacity:.6}
 </style></head><body>
 <div id="setup">
-<h1>Float Dot</h1>
+<h1>Float Dot <small>v5</small></h1>
 <button id="cam">Allow camera</button>
 <p id="help"></p>
 <label class="pick">Choose video<input id="vf" type="file" accept="video/*"></label>
-<label class="pick">Choose sounds (up to 10)<input id="sf" type="file" accept="audio/*" multiple></label>
+<label class="pick">Add sounds (up to 10)<input id="sf" type="file" multiple></label>
+<button id="clear">Clear my added sounds</button>
 <p id="info"></p>
 <button id="go" disabled>Start</button>
 <p id="off">Saving for offline use…</p>
@@ -58,7 +59,15 @@ function use(v,s){
   ready();
 }
 $('vf').onchange=e=>{const f=e.target.files[0];if(f){use(f);store('video',f)}};
-$('sf').onchange=e=>{const f=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).slice(0,10);if(f.length){use(null,f);store('sounds',f)}};
+$('sf').onchange=async e=>{
+  const f=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  e.target.value='';
+  if(!f.length)return;
+  const all=[...(await store('sounds')||[]),...f].slice(0,10);
+  await store('sounds',all);use(null,all);
+  $('info').textContent+=' '+all.map(x=>x.name).join(', ');
+};
+$('clear').onclick=async()=>{await store('sounds',null);location.reload()};
 /* files listed in media.js, unless others were chosen on this phone */
 const missing=[];
 async function get(n){try{const r=await fetch(n);if(r.ok)return await r.blob()}catch{}missing.push(n);return null}
