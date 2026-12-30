@@ -17,7 +17,7 @@ button,.pick{font:600 19px system-ui;border:0;border-radius:14px;padding:16px;ba
 .c{position:absolute;bottom:calc(12px + env(safe-area-inset-bottom));padding:10px 14px;font-size:15px;opacity:.6}
 </style></head><body>
 <div id="setup">
-<h1>Float Dot <small>v5</small></h1>
+<h1>Float Dot <small>v6</small></h1>
 <button id="cam">Allow camera</button>
 <p id="help"></p>
 <label class="pick">Choose video<input id="vf" type="file" accept="video/*"></label>
@@ -143,19 +143,19 @@ function loop(now){
   const dt=Math.min((now-last)/1000,.05);last=now;
   const r=dot.offsetWidth/2,active=dot.classList.contains('on');
   if(!active){ /* drift, pausing while being scanned */
-    if(!snapped){dx+=vx*dt;dy+=vy*dt}
+    if(!(snapped&&armed)){dx+=vx*dt;dy+=vy*dt}
     if(dx<r||dx>innerWidth-r)vx=dx<r?Math.abs(vx):-Math.abs(vx);
     if(dy<r||dy>innerHeight-r)vy=dy<r?Math.abs(vy):-Math.abs(vy);
   }
   dx=Math.min(innerWidth-r,Math.max(r,dx));dy=Math.min(innerHeight-r,Math.max(r,dy));
   if(eye.readyState>1)head(now);
-  snapped=cx!==undefined&&Math.hypot(cx-dx,cy-dy)<r*(snapped?1.7:1.35); /* magnet with hysteresis */
+  snapped=cx!==undefined&&Math.hypot(cx-dx,cy-dy)<r*(armed||active?(snapped?1.7:1.35):1); /* magnet lets go after a sound */
   /* one look, one sound: after it ends, the marker must stay off the dot for 1s */
   if(active){armed=false;inside=0;away=0}
   else if(snapped){away=0;inside+=dt;if(inside>=.5&&armed){armed=false;trigger()}}
   else{inside=0;away+=dt;if(away>=1)armed=true}
   dot.style.transform=`translate(${dx-r}px,${dy-r}px)`;
-  if(cx!==undefined)cur.style.transform=`translate(${snapped?dx:cx}px,${snapped?dy:cy}px)`;
+  if(cx!==undefined)cur.style.transform=`translate(${snapped&&(armed||active)?dx:cx}px,${snapped&&(armed||active)?dy:cy}px)`;
   requestAnimationFrame(loop);
 }
 dot.onpointerdown=()=>{if(!dot.classList.contains('on'))trigger()};

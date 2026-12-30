@@ -1,5 +1,5 @@
 importScripts('media.js');
-const C='floatdot-5-'+self.MEDIA.version;
+const C='floatdot-6-'+self.MEDIA.version;
 const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const FILES=['./','index.html','manifest.webmanifest','media.js','icon-192.png','icon-512.png',
 CDN+'/vision_bundle.mjs',
