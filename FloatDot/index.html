@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Float Dot</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#061a40">
+<title>Dot</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#061a40">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#061a40;color:#fff;font:18px system-ui,sans-serif;touch-action:none}
 #setup{position:fixed;inset:0;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:14px;max-width:460px;margin:auto}
@@ -107,7 +107,7 @@ function euro(minCut=1,beta=1.5){
     return x;
   };
 }
-let fx=euro(),fy=euro(),zero=null,cx,cy,dx,dy,vx=45,vy=32,inside=0,armed=true,snapped=false,last=0,lastFrame=-1;
+let fx=euro(),fy=euro(),zero=null,cx,cy,dx,dy,vx=45,vy=32,inside=0,armed=true,snapped=false,away=0,last=0,lastFrame=-1;
 
 function head(now){
   if(eye.currentTime===lastFrame)return;
@@ -141,8 +141,10 @@ function loop(now){
   dx=Math.min(innerWidth-r,Math.max(r,dx));dy=Math.min(innerHeight-r,Math.max(r,dy));
   if(eye.readyState>1)head(now);
   snapped=cx!==undefined&&Math.hypot(cx-dx,cy-dy)<r*(snapped?1.7:1.35); /* magnet with hysteresis */
-  if(snapped){inside+=dt;if(inside>=.5&&armed&&!active){armed=false;trigger()}}
-  else{inside=0;armed=true}
+  /* one look, one sound: after it ends, the marker must stay off the dot for 1s */
+  if(active){armed=false;inside=0;away=0}
+  else if(snapped){away=0;inside+=dt;if(inside>=.5&&armed){armed=false;trigger()}}
+  else{inside=0;away+=dt;if(away>=1)armed=true}
   dot.style.transform=`translate(${dx-r}px,${dy-r}px)`;
   if(cx!==undefined)cur.style.transform=`translate(${snapped?dx:cx}px,${snapped?dy:cy}px)`;
   requestAnimationFrame(loop);
